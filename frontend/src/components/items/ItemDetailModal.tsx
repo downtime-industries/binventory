@@ -5,12 +5,14 @@ import { Dialog } from '@headlessui/react';
 import { useItem, useDeleteItem } from '../../hooks/useItems';
 import LocationPill from '../common/LocationPill';
 import TagBadge from '../common/TagBadge';
+import AuthenticatedImage from '../common/AuthenticatedImage';
 import ItemForm from './ItemForm';
 
 const ItemDetailModal = () => {
   const [isOpen, setIsOpen] = useState(false);
   const [itemId, setItemId] = useState<number | null>(null);
   const [isEditing, setIsEditing] = useState(false);
+  const [lightboxUrl, setLightboxUrl] = useState<string | null>(null);
   const navigate = useNavigate();
   const location = useLocation();
   
@@ -31,6 +33,7 @@ const ItemDetailModal = () => {
     }
     
     setIsEditing(false);
+    setLightboxUrl(null);
   }, [location.search]);
 
   // Handle closing the modal
@@ -136,31 +139,26 @@ const ItemDetailModal = () => {
               <div className="p-4">
                 {/* Location Pills */}
                 <div className="flex flex-wrap gap-2 mb-4">
-                  {item.area && (
-                    <LocationPill 
-                      type="area"
-                      name={item.area}
-                    />
-                  )}
-                  
-                  {item.container && (
-                    <LocationPill 
-                      type="container"
-                      name={item.container}
-                      area={item.area}
-                    />
-                  )}
-                  
-                  {item.bin && (
-                    <LocationPill 
-                      type="bin"
-                      name={item.bin}
-                      container={item.container}
-                      area={item.area}
-                    />
-                  )}
+                  {item.location?.area && <LocationPill location={item.location.area} />}
+                  {item.location?.container && <LocationPill location={item.location.container} />}
+                  {item.location?.bin && <LocationPill location={item.location.bin} />}
                 </div>
-                
+
+                {/* Photos */}
+                {item.attachments && item.attachments.length > 0 && (
+                  <div className="mb-4 flex flex-wrap gap-2">
+                    {item.attachments.map((attachment) => (
+                      <AuthenticatedImage
+                        key={attachment.id}
+                        src={attachment.thumbnail_url}
+                        alt={item.name}
+                        className="w-20 h-20 object-cover rounded-md border dark:border-gray-600 cursor-pointer hover:opacity-90 transition-opacity"
+                        onClick={() => setLightboxUrl(attachment.url)}
+                      />
+                    ))}
+                  </div>
+                )}
+
                 {/* Item Details */}
                 <div className="space-y-4">
                   <div>
@@ -188,7 +186,13 @@ const ItemDetailModal = () => {
                     </div>
                   </div>
                   
-                  {item.url && (
+                  {/* The backend rejects non-http(s) schemes on save, but this
+                      renders raw user data into a real href - unlike text
+                      content, React doesn't sanitize attribute values, so a
+                      javascript: URL here would execute on click. Re-check
+                      client-side too rather than trusting that every path
+                      that can write this field went through that validator. */}
+                  {item.url && /^https?:\/\//i.test(item.url) && (
                     <div>
                       <h4 className="text-sm font-medium text-gray-500 dark:text-gray-400">
                         URL
@@ -221,8 +225,8 @@ const ItemDetailModal = () => {
                   
                   <div className="mt-2 flex flex-wrap gap-2">
                     {item.tags && item.tags.length > 0 ? (
-                      item.tags.map((tag, index) => (
-                        <TagBadge key={index} tag={tag.tag} />
+                      item.tags.map((tag) => (
+                        <TagBadge key={tag.id} tag={tag.name} />
                       ))
                     ) : (
                       <p className="text-sm text-gray-500 dark:text-gray-400">
@@ -255,6 +259,20 @@ const ItemDetailModal = () => {
           ) : null}
         </div>
       </div>
+
+      {/* Photo lightbox */}
+      {lightboxUrl && (
+        <div
+          className="fixed inset-0 z-[60] flex items-center justify-center bg-black/80 p-4"
+          onClick={() => setLightboxUrl(null)}
+        >
+          <AuthenticatedImage
+            src={lightboxUrl}
+            alt={item?.name || 'Photo'}
+            className="max-h-full max-w-full object-contain rounded-md"
+          />
+        </div>
+      )}
     </Dialog>
   );
 };

@@ -1,0 +1,133 @@
+import secrets
+from typing import Optional
+
+from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from .. import imaging
+from ..core.config import MAX_ATTACHMENT_SIZE_BYTES
+from ..models import Attachment
+from ..schemas import AttachmentOut
+from ..storage import get_storage_backend
+
+_EXTENSION_BY_CONTENT_TYPE = {
+    "image/jpeg": ".jpg",
+    "image/png": ".png",
+    "image/webp": ".webp",
+}
+
+
+class AttachmentError(ValueError):
+    pass
+
+
+def _new_storage_key(workspace_id: int, content_type: str) -> str:
+    ext = _EXTENSION_BY_CONTENT_TYPE.get(content_type, "")
+    return f"workspaces/{workspace_id}/attachments/{secrets.token_hex(16)}{ext}"
+
+
+def to_attachment_out(attachment: Attachment) -> AttachmentOut:
+    return AttachmentOut(
+        id=attachment.id,
+        content_type=attachment.content_type,
+        size_bytes=attachment.size_bytes,
+        width=attachment.width,
+        height=attachment.height,
+        original_filename=attachment.original_filename,
+        created_at=attachment.created_at,
+        url=f"/api/attachments/{attachment.id}/content",
+        thumbnail_url=f"/api/attachments/{attachment.id}/content?size=thumbnail",
+    )
+
+
+async def create_attachment(
+    session: AsyncSession,
+    workspace_id: int,
+    data: bytes,
+    content_type: Optional[str],
+    original_filename: Optional[str],
+    item_id: Optional[int] = None,
+    location_id: Optional[int] = None,
+) -> Attachment:
+    if len(data) > MAX_ATTACHMENT_SIZE_BYTES:
+        raise AttachmentError(f"File too large - max {MAX_ATTACHMENT_SIZE_BYTES // (1024 * 1024)}MB")
+
+    try:
+        processed = imaging.process_upload(data, content_type)
+    except imaging.InvalidImageError as exc:
+        raise AttachmentError(str(exc)) from exc
+
+    storage_key = _new_storage_key(workspace_id, processed.content_type)
+    thumbnail_storage_key = _new_storage_key(workspace_id, processed.content_type)
+
+    backend = get_storage_backend()
+    await backend.put(storage_key, processed.display_bytes, processed.content_type)
+    try:
+        await backend.put(thumbnail_storage_key, processed.thumbnail_bytes, processed.content_type)
+    except Exception:
+        # Don't leave an orphaned display image if the thumbnail write fails.
+        await backend.delete(storage_key)
+        raise
+
+    attachment = Attachment(
+        workspace_id=workspace_id,
+        item_id=item_id,
+        location_id=location_id,
+        storage_key=storage_key,
+        thumbnail_storage_key=thumbnail_storage_key,
+        content_type=processed.content_type,
+        size_bytes=len(processed.display_bytes),
+        width=processed.width,
+        height=processed.height,
+        original_filename=original_filename,
+    )
+    session.add(attachment)
+    await session.commit()
+    return attachment
+
+
+async def get_attachment(session: AsyncSession, workspace_id: int, attachment_id: int) -> Optional[Attachment]:
+    stmt = select(Attachment).where(
+        Attachment.id == attachment_id, Attachment.workspace_id == workspace_id
+    )
+    return (await session.execute(stmt)).scalar_one_or_none()
+
+
+async def list_attachments_for_item(session: AsyncSession, workspace_id: int, item_id: int) -> list[Attachment]:
+    stmt = (
+        select(Attachment)
+        .where(Attachment.workspace_id == workspace_id, Attachment.item_id == item_id)
+        .order_by(Attachment.created_at)
+    )
+    return list((await session.execute(stmt)).scalars().all())
+
+
+async def list_attachments_for_location(
+    session: AsyncSession, workspace_id: int, location_id: int
+) -> list[Attachment]:
+    stmt = (
+        select(Attachment)
+        .where(Attachment.workspace_id == workspace_id, Attachment.location_id == location_id)
+        .order_by(Attachment.created_at)
+    )
+    return list((await session.execute(stmt)).scalars().all())
+
+
+async def get_attachment_bytes(attachment: Attachment, thumbnail: bool = False) -> bytes:
+    backend = get_storage_backend()
+    key = attachment.thumbnail_storage_key if thumbnail else attachment.storage_key
+    return await backend.get(key)
+
+
+async def delete_attachment(session: AsyncSession, workspace_id: int, attachment_id: int) -> bool:
+    attachment = await get_attachment(session, workspace_id, attachment_id)
+    if attachment is None:
+        return False
+
+    backend = get_storage_backend()
+    await backend.delete(attachment.storage_key)
+    await backend.delete(attachment.thumbnail_storage_key)
+
+    await session.delete(attachment)
+    await session.commit()
+    return True

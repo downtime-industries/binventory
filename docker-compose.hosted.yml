@@ -1,0 +1,132 @@
+# The actual topology behind the hosted, multi-tenant product (Phase 6 of
+# the tenancy plan) - Postgres + MinIO instead of the self-hosted SQLite/
+# local-storage defaults, an automated off-site backup job, and a Cloudflare
+# Tunnel for ingress (no port-forwarding or public IP needed - the Pi is
+# assumed to sit behind residential NAT). Run alongside the base file, never
+# instead of it:
+#   docker compose -f docker-compose.yml -f docker-compose.hosted.yml up -d
+#
+# Required secrets (put them in a .env file next to this one - never commit
+# it): POSTGRES_PASSWORD, MINIO_ROOT_PASSWORD, CLOUDFLARE_TUNNEL_TOKEN,
+# FRONTEND_URL (the public https:// hostname routed to this tunnel),
+# RESTIC_REPOSITORY, RESTIC_PASSWORD, plus whichever credential pair your
+# RESTIC_REPOSITORY backend needs (e.g. B2_ACCOUNT_ID/B2_ACCOUNT_KEY for a
+# b2:bucket:path repository). See .env.hosted.example.
+#
+# Self-hosters ignore this file entirely - it only exists for the operator
+# running the paid hosted service, and the plain single-container
+# docker-compose.yml keeps working exactly as before with or without it.
+
+services:
+  binventory:
+    environment:
+      - DATABASE_URL=postgresql+asyncpg://binventory:${POSTGRES_PASSWORD:?}@postgres:5432/binventory
+      # The base compose file hardcodes http://localhost:8000, which is
+      # wrong once the app is reachable at a real domain through the tunnel
+      # (used for links and CORS/redirects) - override it here.
+      - FRONTEND_URL=${FRONTEND_URL:?}
+      - STORAGE_BACKEND=s3
+      - S3_BUCKET=binventory
+      - S3_ENDPOINT_URL=http://minio:9000
+      - S3_ACCESS_KEY_ID=${MINIO_ROOT_USER:-minioadmin}
+      - S3_SECRET_ACCESS_KEY=${MINIO_ROOT_PASSWORD:?}
+    depends_on:
+      postgres:
+        condition: service_healthy
+      minio:
+        condition: service_healthy
+      minio-init:
+        condition: service_completed_successfully
+    mem_limit: 768m
+
+  postgres:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      - POSTGRES_USER=binventory
+      - POSTGRES_PASSWORD=${POSTGRES_PASSWORD:?}
+      - POSTGRES_DB=binventory
+    volumes:
+      - ./data/postgres:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U binventory"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+    mem_limit: 512m
+
+  minio:
+    image: minio/minio:latest
+    restart: unless-stopped
+    command: server /data --console-address ":9001"
+    environment:
+      - MINIO_ROOT_USER=${MINIO_ROOT_USER:-minioadmin}
+      - MINIO_ROOT_PASSWORD=${MINIO_ROOT_PASSWORD:?}
+    ports:
+      # Admin console - loopback only, never exposed through the tunnel.
+      - "127.0.0.1:9001:9001"
+    volumes:
+      - ./data/minio:/data
+    healthcheck:
+      test: ["CMD", "mc", "ready", "local"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+    mem_limit: 512m
+
+  # One-shot: creates the "binventory" bucket on first startup, so there's
+  # no manual `mc mb` step before the app can take its first upload.
+  minio-init:
+    image: minio/mc:latest
+    depends_on:
+      minio:
+        condition: service_healthy
+    entrypoint: >
+      /bin/sh -c "
+      mc alias set local http://minio:9000 ${MINIO_ROOT_USER:-minioadmin} ${MINIO_ROOT_PASSWORD:?} &&
+      mc mb --ignore-existing local/binventory
+      "
+    restart: "no"
+
+  # Outbound-only connection to Cloudflare - no inbound port-forwarding, no
+  # public IP, no DDNS needed, which is why this (not a plain reverse proxy)
+  # is the ingress for a Pi behind residential NAT. Requires a free
+  # Cloudflare account with a domain added to it; create the tunnel and
+  # point its public hostname at http://binventory:8000 from the Cloudflare
+  # dashboard (or `cloudflared tunnel route dns`), then put the tunnel's
+  # token in CLOUDFLARE_TUNNEL_TOKEN. See GENERATION.md for the full setup
+  # walkthrough.
+  cloudflared:
+    image: cloudflare/cloudflared:latest
+    restart: unless-stopped
+    command: tunnel --no-autoupdate run
+    environment:
+      - TUNNEL_TOKEN=${CLOUDFLARE_TUNNEL_TOKEN:?}
+    depends_on:
+      - binventory
+    mem_limit: 128m
+
+  # Daily off-site backup (once at container start, then every 24h) - a
+  # Postgres dump plus MinIO's data directory, both into one restic
+  # repository. See GENERATION.md's "Backups (hosted)" section for the
+  # tested restore runbook.
+  backup:
+    build:
+      context: ./ops/backup
+    restart: unless-stopped
+    environment:
+      - POSTGRES_PASSWORD=${POSTGRES_PASSWORD:?}
+      - RESTIC_REPOSITORY=${RESTIC_REPOSITORY:?}
+      - RESTIC_PASSWORD=${RESTIC_PASSWORD:?}
+      - AWS_ACCESS_KEY_ID=${BACKUP_S3_ACCESS_KEY_ID:-}
+      - AWS_SECRET_ACCESS_KEY=${BACKUP_S3_SECRET_ACCESS_KEY:-}
+      - B2_ACCOUNT_ID=${BACKUP_B2_ACCOUNT_ID:-}
+      - B2_ACCOUNT_KEY=${BACKUP_B2_ACCOUNT_KEY:-}
+    volumes:
+      - ./data/minio:/minio-data:ro
+    depends_on:
+      postgres:
+        condition: service_healthy
+      minio:
+        condition: service_healthy
+    mem_limit: 256m

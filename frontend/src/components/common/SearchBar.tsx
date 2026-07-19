@@ -95,34 +95,34 @@ const SearchBar = () => {
     // Check if it's in areas
     if (data.areas && highlightedIndex < currentIndex + data.areas.length) {
       const areaIndex = highlightedIndex - currentIndex
-      navigate(`/areas/${data.areas[areaIndex]}`)
+      navigate(`/areas/${data.areas[areaIndex].id}`)
       setIsOpen(false)
       return
     }
     currentIndex += data.areas?.length || 0
-    
+
     // Check if it's in containers
     if (data.containers && highlightedIndex < currentIndex + data.containers.length) {
       const containerIndex = highlightedIndex - currentIndex
-      navigate(`/containers/${data.containers[containerIndex]}`)
+      navigate(`/containers/${data.containers[containerIndex].id}`)
       setIsOpen(false)
       return
     }
     currentIndex += data.containers?.length || 0
-    
+
     // Check if it's in bins
     if (data.bins && highlightedIndex < currentIndex + data.bins.length) {
       const binIndex = highlightedIndex - currentIndex
-      navigate(`/bins/${data.bins[binIndex]}`)
+      navigate(`/bins/${data.bins[binIndex].id}`)
       setIsOpen(false)
       return
     }
     currentIndex += data.bins?.length || 0
-    
+
     // Check if it's in tags
     if (data.tags && highlightedIndex < currentIndex + data.tags.length) {
       const tagIndex = highlightedIndex - currentIndex
-      navigate(`/tags/${data.tags[tagIndex]}`)
+      navigate(`/tags/${encodeURIComponent(data.tags[tagIndex].name)}`)
       setIsOpen(false)
       return
     }
@@ -210,18 +210,18 @@ const SearchBar = () => {
                   </h3>
                   {data.areas.map((area, index) => (
                     <div
-                      key={`area-${index}`}
+                      key={`area-${area.id}`}
                       className={`px-3 py-2 cursor-pointer ${
                         index + (data.items?.length || 0) === highlightedIndex
                           ? 'bg-blue-100 text-blue-900 dark:bg-blue-900 dark:text-blue-100'
                           : 'hover:bg-gray-100 dark:hover:bg-gray-700'
                       }`}
                       onClick={() => {
-                        navigate(`/areas/${area}`)
+                        navigate(`/areas/${area.id}`)
                         setIsOpen(false)
                       }}
                     >
-                      Area: {area}
+                      Area: {area.name}
                     </div>
                   ))}
                 </div>
@@ -235,18 +235,21 @@ const SearchBar = () => {
                   </h3>
                   {data.containers.map((container, index) => (
                     <div
-                      key={`container-${index}`}
+                      key={`container-${container.id}`}
                       className={`px-3 py-2 cursor-pointer ${
                         index + (data.items?.length || 0) + (data.areas?.length || 0) === highlightedIndex
                           ? 'bg-blue-100 text-blue-900 dark:bg-blue-900 dark:text-blue-100'
                           : 'hover:bg-gray-100 dark:hover:bg-gray-700'
                       }`}
                       onClick={() => {
-                        navigate(`/containers/${container}`)
+                        navigate(`/containers/${container.id}`)
                         setIsOpen(false)
                       }}
                     >
-                      Container: {container}
+                      Container: {container.name}
+                      {container.parent_name && (
+                        <span className="text-gray-400 dark:text-gray-500"> ({container.parent_name})</span>
+                      )}
                     </div>
                   ))}
                 </div>
@@ -260,7 +263,7 @@ const SearchBar = () => {
                   </h3>
                   {data.bins.map((bin, index) => (
                     <div
-                      key={`bin-${index}`}
+                      key={`bin-${bin.id}`}
                       className={`px-3 py-2 cursor-pointer ${
                         index +
                           (data.items?.length || 0) +
@@ -271,11 +274,14 @@ const SearchBar = () => {
                           : 'hover:bg-gray-100 dark:hover:bg-gray-700'
                       }`}
                       onClick={() => {
-                        navigate(`/bins/${bin}`)
+                        navigate(`/bins/${bin.id}`)
                         setIsOpen(false)
                       }}
                     >
-                      Bin: {bin}
+                      Bin: {bin.name}
+                      {bin.parent_name && (
+                        <span className="text-gray-400 dark:text-gray-500"> ({bin.parent_name})</span>
+                      )}
                     </div>
                   ))}
                 </div>
@@ -289,7 +295,7 @@ const SearchBar = () => {
                   </h3>
                   {data.tags.map((tag, index) => (
                     <div
-                      key={`tag-${index}`}
+                      key={`tag-${tag.id}`}
                       className={`px-3 py-2 cursor-pointer ${
                         index +
                           (data.items?.length || 0) +
@@ -301,11 +307,11 @@ const SearchBar = () => {
                           : 'hover:bg-gray-100 dark:hover:bg-gray-700'
                       }`}
                       onClick={() => {
-                        navigate(`/tags/${tag}`)
+                        navigate(`/tags/${encodeURIComponent(tag.name)}`)
                         setIsOpen(false)
                       }}
                     >
-                      Tag: {tag}
+                      Tag: {tag.name}
                     </div>
                   ))}
                 </div>

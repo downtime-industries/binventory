@@ -75,16 +75,16 @@ const TagPage = () => {
             </p>
           ) : (
             <div className="flex flex-wrap gap-3">
-              {data.areas?.map((area, i) => (
-                <LocationPill key={`area-${i}`} type="area" name={area} />
+              {data.areas?.map((area) => (
+                <LocationPill key={`area-${area.id}`} location={area} />
               ))}
-              
-              {data.containers?.map((container, i) => (
-                <LocationPill key={`container-${i}`} type="container" name={container} />
+
+              {data.containers?.map((container) => (
+                <LocationPill key={`container-${container.id}`} location={container} />
               ))}
-              
-              {data.bins?.map((bin, i) => (
-                <LocationPill key={`bin-${i}`} type="bin" name={bin} />
+
+              {data.bins?.map((bin) => (
+                <LocationPill key={`bin-${bin.id}`} location={bin} />
               ))}
             </div>
           )}

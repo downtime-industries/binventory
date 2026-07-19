@@ -1,7 +1,10 @@
 __pycache__/
 data/
 binventory.db
+.secret_key
 *.pyc
 .env
+.venv/
 node_modules/
+frontend/dist/
 .DS_Store

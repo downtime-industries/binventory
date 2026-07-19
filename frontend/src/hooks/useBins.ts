@@ -1,14 +1,9 @@
 import { useQuery } from 'react-query';
-import { binsAPI } from '../api/api';
+import { locationsAPI } from '../api/api';
 
-// Hook for fetching all bins
-export const useBins = (params = {}) => {
-  return useQuery(['bins', params], () => binsAPI.getBins(params));
-};
-
-// Hook for fetching a single bin by name
-export const useBin = (bin: string, params = {}) => {
-  return useQuery(['bin', bin, params], () => binsAPI.getBin(bin, params), {
-    enabled: !!bin,
-  });
+// Hook for fetching bins, optionally scoped to a parent container
+export const useBins = (params: { container_id?: number } = {}) => {
+  return useQuery(['bins', params], () =>
+    locationsAPI.getLocations({ type: 'bin', parent_id: params.container_id })
+  );
 };

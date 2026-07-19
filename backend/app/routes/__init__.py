@@ -1,3 +1,21 @@
+from .attachments import router as attachments_router
+from .auth import router as auth_password_router
+from .internal import router as internal_router
 from .items import router as items_router
+from .locations import router as locations_router
+from .mcp_credentials import router as mcp_credentials_router
+from .memberships import router as memberships_router
 from .tags import router as tags_router
-from .containers import router as containers_router
+from .workspaces import router as workspaces_router
+
+__all__ = [
+    "items_router",
+    "locations_router",
+    "tags_router",
+    "workspaces_router",
+    "memberships_router",
+    "auth_password_router",
+    "attachments_router",
+    "mcp_credentials_router",
+    "internal_router",
+]

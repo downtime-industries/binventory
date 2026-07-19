@@ -2,25 +2,64 @@
 
 ![Binventory Logo](docs/BinventoryIcon.png)
 
-A simple inventory management system built with FastAPI and SQLite, designed for easy deployment using Docker.
-
-> [!WARNING] 
-> This entire project has been "vibe coded" and provides no gurantees of backward or forward compatibility. 
+A home inventory management system for tracking items across areas,
+containers, and bins - with tagging, search, photos, and MCP agent access
+built in. Self-host it for free, or use the hosted version.
 
 ![Binventory Homage](docs/BinventoryHomePage.png)
 
+## Hosted version
+
+Don't want to run your own server? **[binventory.dev](https://binventory.dev)**
+is the managed version of this same project - create a free account and
+start tracking inventory in a minute, no Docker or server required.
+
+- **Free**: 1 member, 2GB storage
+- **Solo / Team / Org** paid tiers add more storage, more members, and MCP
+  agent access - see the pricing page for current plans
+
+The hosted product is billed and operated separately from this repo (see
+"Billing" below) - this codebase itself never talks to Stripe and self-hosting
+never requires any billing configuration.
+
+## What's new
+
+Binventory started as a single-user, single-workspace tool. It's since grown
+multi-user support without giving up the zero-config self-hosted experience:
+
+- **Workspaces and invites**: every account belongs to one or more
+  workspaces, with shareable invite links and owner/member roles
+- **Password login** (with GitHub OAuth still available as an optional
+  second method), backed by argon2 password hashing
+- **Photos**: attach images to items or locations, stored locally by default
+  or in any S3-compatible bucket for a multi-instance/hosted deployment
+- **MCP server**: query and update your inventory from Claude or any other
+  MCP-compatible agent, authenticated with a revocable, workspace-bound token
+- **PostgreSQL support** alongside the SQLite default, for anyone who
+  outgrows a single file
+- A hosted deployment path (`docker-compose.hosted.yml`) covering Postgres,
+  S3-compatible object storage, a Cloudflare Tunnel for ingress, and
+  automated off-site backups - entirely optional, and irrelevant to
+  self-hosting
+
+See [GENERATION.md](GENERATION.md) for the full build history and
+architecture notes, and [SETUP.md](SETUP.md) for the complete API reference
+and local setup instructions.
+
 ## Features
 
-- Inventory item tracking with name, description, location, and quantity
-- Search functionality
+- Inventory item tracking with name, description, location, quantity, and tags
+- Areas / containers / bins location hierarchy
+- Multi-user workspaces with invite links and roles
+- Full-text search, including across tags and locations
+- Photo attachments on items and locations
 - Dark mode support
-- URL linking for items
 - Mobile-friendly responsive design
-- Container inventory pages
+- [MCP server](GENERATION.md#mcp-server) for use with a custom agent harness or any other MCP client
 
 ![Binventory Container Tracking Page](docs/BinventoryContainersPage.png)
 
-## Deployment with Docker
+## Self-hosted deployment with Docker
 
 ### Prerequisites
 
@@ -36,14 +75,22 @@ A simple inventory management system built with FastAPI and SQLite, designed for
 
 2. Deploy with Docker Compose:
    ```
-   docker-compose up -d
+   docker compose up -d
    ```
 
 3. Access the application at `http://<your-server-ip>:8000`
 
+This is the zero-config path: SQLite database and local photo storage, both
+persisted under `./data` next to `docker-compose.yml`. See
+[SETUP.md](SETUP.md) for environment variables (GitHub OAuth, PostgreSQL,
+S3-compatible storage, etc.) and running the backend/frontend directly
+without Docker for development.
+
 ### Data Persistence
 
-The application data is stored in a SQLite database that is persisted using a Docker volume named `binventory-data`. This ensures your inventory data persists across container restarts and updates.
+Application data (the SQLite database, the generated secret key, and local
+photo attachments) is persisted under the `./data` directory, bind-mounted
+into the container. This survives container restarts and rebuilds.
 
 ### Updating the Application
 
@@ -56,32 +103,33 @@ To update the application:
 
 2. Rebuild and restart the containers:
    ```
-   docker-compose down
-   docker-compose up -d --build
+   docker compose down
+   docker compose up -d --build
    ```
 
 ### Customization
 
-- To change the port the application listens on, modify the `ports` section in the `docker-compose.yml` file.
-- To set a different timezone, modify the `TZ` environment variable in the `docker-compose.yml` file.
+- To change the port the application listens on, modify the `ports` section in `docker-compose.yml`.
+- To let a script or MCP client authenticate without the login flow, set `API_TOKEN` in `docker-compose.yml` and send `Authorization: Bearer <API_TOKEN>`.
+- See [SETUP.md](SETUP.md) for the full list of environment variables (PostgreSQL, S3-compatible storage, GitHub OAuth, etc.).
 
 ## Backup and Restore
 
-### Creating a Backup
+See the "Backups" section in [SETUP.md](SETUP.md) - a complete backup has
+two parts once you've attached any photos: the database, and wherever
+`STORAGE_BACKEND` points (local `ATTACHMENTS_DIR` by default, or your
+`S3_BUCKET`).
 
-To backup your inventory database:
+## MCP Server
 
-```bash
-docker exec binventory sqlite3 /app/data/inventory.db ".backup '/app/data/inventory_backup.db'"
-docker cp binventory:/app/data/inventory_backup.db ./inventory_backup.db
-```
+Binventory can also be driven by an MCP-compatible agent harness (a custom
+harness, Claude Desktop, etc.) instead of - or alongside - the web UI. See
+the "MCP Server" section in [GENERATION.md](GENERATION.md#mcp-server) for
+the tool list and how to run it.
 
-### Restoring from a Backup
+## Billing
 
-To restore from a backup:
-
-```bash
-docker cp inventory_backup.db binventory:/app/data/
-docker exec binventory sqlite3 /app/data/inventory.db ".restore '/app/data/inventory_backup.db'"
-docker-compose restart binventory
-```
+This repo never talks to Stripe and self-hosting never requires any billing
+configuration - the hosted product's billing lives entirely in a separate
+private sibling repo. See the "Billing" section in
+[GENERATION.md](GENERATION.md) for the full architecture if you're curious.

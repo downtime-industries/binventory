@@ -1,24 +1,17 @@
-import { useState, useEffect } from 'react';
+import { useState } from 'react';
+import { useMutation, useQueryClient } from 'react-query';
 import { useCreateItem, useUpdateItem } from '../../hooks/useItems';
 import { useTags } from '../../hooks/useTags';
 import { useAreas } from '../../hooks/useAreas';
 import { useContainers } from '../../hooks/useContainers';
 import { useBins } from '../../hooks/useBins';
 import AutocompleteInput from '../common/AutocompleteInput';
+import AuthenticatedImage from '../common/AuthenticatedImage';
+import { attachmentsAPI } from '../../api/api';
+import type { Item } from '../../types';
 
 interface ItemFormProps {
-  initialData?: {
-    id: number;
-    name: string;
-    description: string | null;
-    area: string | null;
-    container: string | null;
-    bin: string | null;
-    quantity: number;
-    cost: number;
-    url: string | null;
-    tags: Array<{ tag: string }>;
-  };
+  initialData?: Item;
   onSubmit: () => void;
   onCancel: () => void;
 }
@@ -29,24 +22,49 @@ const ItemForm = ({ initialData, onSubmit, onCancel }: ItemFormProps) => {
   const [formData, setFormData] = useState({
     name: initialData?.name || '',
     description: initialData?.description || '',
-    area: initialData?.area || '',
-    container: initialData?.container || '',
-    bin: initialData?.bin || '',
+    area: initialData?.location?.area?.name || '',
+    container: initialData?.location?.container?.name || '',
+    bin: initialData?.location?.bin?.name || '',
     quantity: initialData?.quantity || 1,
     cost: initialData?.cost || 0,
     url: initialData?.url || '',
-    tags: initialData?.tags?.map(t => t.tag) || [],
+    tags: initialData?.tags?.map((t) => t.name) || [],
   });
 
   const [newTag, setNewTag] = useState('');
   const [errors, setErrors] = useState<Record<string, string>>({});
+  const [uploadError, setUploadError] = useState<string | null>(null);
 
   const createMutation = useCreateItem();
   const updateMutation = useUpdateItem();
+
+  const queryClient = useQueryClient();
+  const itemId = initialData?.id;
+
+  const uploadMutation = useMutation((file: File) => attachmentsAPI.uploadForItem(itemId!, file), {
+    onSuccess: () => {
+      setUploadError(null);
+      queryClient.invalidateQueries(['item', itemId]);
+    },
+    onError: (err: any) => {
+      setUploadError(err?.response?.data?.detail || 'Failed to upload photo.');
+    },
+  });
+
+  const deletePhotoMutation = useMutation(attachmentsAPI.remove, {
+    onSuccess: () => queryClient.invalidateQueries(['item', itemId]),
+  });
+
+  const handlePhotoSelect = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (file) uploadMutation.mutate(file);
+    e.target.value = '';
+  };
   const { data: existingTags = [] } = useTags();
   const { data: areas = [] } = useAreas();
   const { data: containers = [] } = useContainers();
   const { data: bins = [] } = useBins();
+  const existingTagNames = existingTags.map((t) => t.name);
 
   const validateForm = () => {
     const newErrors: Record<string, string> = {};
@@ -266,7 +284,7 @@ const ItemForm = ({ initialData, onSubmit, onCancel }: ItemFormProps) => {
                   setNewTag('');
                 }
               }}
-              suggestions={existingTags.filter(tag => !formData.tags.includes(tag))}
+              suggestions={existingTagNames.filter(tag => !formData.tags.includes(tag))}
               placeholder="Add a tag"
               // After adding a tag, focus stays in the tag input field
               // since we may want to add multiple tags
@@ -300,6 +318,51 @@ const ItemForm = ({ initialData, onSubmit, onCancel }: ItemFormProps) => {
           ))}
         </div>
       </div>
+
+      {isEditing && initialData && (
+        <div>
+          <label className="block text-sm font-medium text-gray-700 dark:text-gray-300">
+            Photos
+          </label>
+          <div className="mt-2 flex flex-wrap gap-3">
+            {initialData.attachments.map((attachment) => (
+              <div key={attachment.id} className="relative group">
+                <AuthenticatedImage
+                  src={attachment.thumbnail_url}
+                  alt={initialData.name}
+                  className="w-20 h-20 object-cover rounded-md border dark:border-gray-600"
+                />
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (window.confirm('Remove this photo?')) {
+                      deletePhotoMutation.mutate(attachment.id);
+                    }
+                  }}
+                  className="absolute -top-2 -right-2 h-5 w-5 flex items-center justify-center rounded-full bg-red-600 text-white text-xs opacity-0 group-hover:opacity-100 transition-opacity"
+                  aria-label="Remove photo"
+                >
+                  ×
+                </button>
+              </div>
+            ))}
+
+            <label className="w-20 h-20 flex items-center justify-center border-2 border-dashed border-gray-300 dark:border-gray-600 rounded-md cursor-pointer hover:border-blue-400 dark:hover:border-blue-500 transition-colors">
+              <span className="text-2xl text-gray-400">+</span>
+              <input
+                type="file"
+                accept="image/jpeg,image/png,image/webp"
+                className="hidden"
+                onChange={handlePhotoSelect}
+              />
+            </label>
+          </div>
+          {uploadMutation.isLoading && (
+            <p className="mt-1 text-xs text-gray-500 dark:text-gray-400">Uploading...</p>
+          )}
+          {uploadError && <p className="mt-1 text-xs text-red-600 dark:text-red-400">{uploadError}</p>}
+        </div>
+      )}
 
       <div className="flex justify-end gap-3 pt-4 border-t dark:border-gray-700">
         <button

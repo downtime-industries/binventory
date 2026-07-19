@@ -1,12 +1,15 @@
 import { useParams, Link } from 'react-router-dom';
-import { useBin } from '../hooks/useBins';
+import { useLocationById } from '../hooks/useLocationDetail';
 import ItemList from '../components/items/ItemList';
 import { ChevronRightIcon } from '@heroicons/react/24/solid';
 
 const BinPage = () => {
-  const { bin = '', area, container } = useParams<{ bin: string; area?: string; container?: string }>();
-  const { data, isLoading, error } = useBin(bin, { area, container });
-  
+  const { id } = useParams<{ id: string }>();
+  const binId = id ? Number(id) : undefined;
+  const { data, isLoading, error } = useLocationById(binId);
+  const area = data?.breadcrumb.area;
+  const container = data?.breadcrumb.container;
+
   return (
     <div>
       {/* Breadcrumb */}
@@ -16,44 +19,41 @@ const BinPage = () => {
             Home
           </Link>
           <ChevronRightIcon className="w-4 h-4 mx-2 text-gray-400" />
-          
-          {data?.area && data.area !== "Unknown" && (
+
+          {area && (
             <>
-              <Link 
-                to={`/areas/${data.area}`} 
+              <Link
+                to={`/areas/${area.id}`}
                 className="text-gray-500 dark:text-gray-400 hover:text-gray-900 dark:hover:text-gray-100"
               >
-                {data.area}
+                {area.name}
               </Link>
               <ChevronRightIcon className="w-4 h-4 mx-2 text-gray-400" />
             </>
           )}
-          
-          {data?.container && data.container !== "Unknown" && (
+
+          {container && (
             <>
-              <Link 
-                to={data.area && data.area !== "Unknown" 
-                  ? `/areas/${data.area}/containers/${data.container}`
-                  : `/containers/${data.container}`
-                } 
+              <Link
+                to={`/containers/${container.id}`}
                 className="text-gray-500 dark:text-gray-400 hover:text-gray-900 dark:hover:text-gray-100"
               >
-                {data.container}
+                {container.name}
               </Link>
               <ChevronRightIcon className="w-4 h-4 mx-2 text-gray-400" />
             </>
           )}
-          
-          <span className="text-gray-900 dark:text-white">Bin: {bin}</span>
+
+          <span className="text-gray-900 dark:text-white">Bin: {data?.name ?? '...'}</span>
         </nav>
       </div>
-      
+
       <div className="mb-8">
         <h1 className="text-2xl font-bold flex items-center">
           <span className="inline-block w-3 h-3 rounded-full bg-yellow-500 mr-2"></span>
-          {bin}
+          {data?.name}
         </h1>
-        
+
         {isLoading ? (
           <div className="animate-pulse mt-4">
             <div className="h-4 bg-gray-200 dark:bg-gray-700 rounded w-1/4 mb-2"></div>
@@ -71,7 +71,7 @@ const BinPage = () => {
               </h3>
               <p className="text-3xl font-bold">{data.item_count}</p>
             </div>
-            
+
             <div className="bg-white dark:bg-gray-800 rounded-lg p-4 shadow">
               <h3 className="text-lg font-medium text-gray-900 dark:text-white">
                 Total Quantity
@@ -81,44 +81,41 @@ const BinPage = () => {
           </div>
         ) : null}
       </div>
-      
+
       {/* Location Info */}
-      {!isLoading && !error && data && ((data.area && data.area !== "Unknown") || (data.container && data.container !== "Unknown")) && (
+      {!isLoading && !error && data && (area || container) && (
         <div className="mb-8">
           <h2 className="text-lg font-semibold mb-2">Location</h2>
           <div className="bg-gray-50 dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-lg p-4">
             <div className="space-y-2">
-              {data.area && data.area !== "Unknown" && (
-                <Link 
-                  to={`/areas/${data.area}`}
+              {area && (
+                <Link
+                  to={`/areas/${area.id}`}
                   className="flex items-center text-blue-700 dark:text-blue-300 hover:underline"
                 >
                   <span className="inline-block w-2 h-2 rounded-full bg-blue-500 mr-2"></span>
-                  Area: {data.area}
+                  Area: {area.name}
                 </Link>
               )}
-              
-              {data.container && data.container !== "Unknown" && (
-                <Link 
-                  to={data.area && data.area !== "Unknown"
-                    ? `/areas/${data.area}/containers/${data.container}`
-                    : `/containers/${data.container}`
-                  }
+
+              {container && (
+                <Link
+                  to={`/containers/${container.id}`}
                   className="flex items-center text-green-700 dark:text-green-300 hover:underline"
                 >
                   <span className="inline-block w-2 h-2 rounded-full bg-green-500 mr-2"></span>
-                  Container: {data.container}
+                  Container: {container.name}
                 </Link>
               )}
             </div>
           </div>
         </div>
       )}
-      
+
       {/* Items Section */}
       <div>
         <h2 className="text-xl font-semibold mb-4">Items</h2>
-        
+
         <ItemList
           items={data?.items || []}
           isLoading={isLoading}

@@ -23,7 +23,7 @@ if [ -z "$TMUX" ]; then
         
         # Use two terminals instead
         echo "Starting backend server on port 8000..."
-        cd backend && python -m uvicorn app.main:app --reload --host 0.0.0.0 --port 8000 &
+        cd backend && [ -f ../.venv/bin/activate ] && source ../.venv/bin/activate; python -m uvicorn app.main:app --reload --host 0.0.0.0 --port 8000 &
         BACKEND_PID=$!
         
         echo "Starting frontend server on port 3000..."

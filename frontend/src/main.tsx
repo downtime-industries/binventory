@@ -5,6 +5,7 @@ import { QueryClient, QueryClientProvider } from 'react-query'
 import App from './App'
 import './index.css'
 import { ThemeProvider } from './context/ThemeContext'
+import { WorkspaceProvider } from './context/WorkspaceContext'
 
 const queryClient = new QueryClient({
   defaultOptions: {
@@ -20,7 +21,9 @@ ReactDOM.createRoot(document.getElementById('root')!).render(
     <QueryClientProvider client={queryClient}>
       <ThemeProvider>
         <Router>
-          <App />
+          <WorkspaceProvider>
+            <App />
+          </WorkspaceProvider>
         </Router>
       </ThemeProvider>
     </QueryClientProvider>

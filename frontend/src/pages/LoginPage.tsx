@@ -1,27 +1,40 @@
-import { useEffect } from 'react';
-import { useNavigate, useLocation } from 'react-router-dom';
+import { useState, useEffect } from 'react';
+import { useLocation, Link } from 'react-router-dom';
 import { authAPI } from '../api/api';
 
 const LoginPage = () => {
-  const navigate = useNavigate();
   const location = useLocation();
+  const [email, setEmail] = useState('');
+  const [password, setPassword] = useState('');
+  const [error, setError] = useState<string | null>(null);
+  const [isSubmitting, setIsSubmitting] = useState(false);
 
-  // Handle OAuth callback
+  // Handle GitHub OAuth callback
   useEffect(() => {
-    // Check if this is a callback from GitHub OAuth
     const searchParams = new URLSearchParams(location.search);
     const token = searchParams.get('access_token');
-    
-    if (token) {
-      // Store the token and redirect to home
-      authAPI.handleCallback(token);
-      navigate('/');
-    }
-  }, [location.search, navigate]);
 
-  // Handle login button click
-  const handleLogin = () => {
-    authAPI.login();
+    if (token) {
+      authAPI.handleCallback(token);
+      // Full reload (not navigate()) so WorkspaceProvider re-mounts and
+      // resolves the workspace instead of staying stuck on the "no token
+      // yet" state it captured at initial page load.
+      window.location.href = '/';
+    }
+  }, [location.search]);
+
+  const handleSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setError(null);
+    setIsSubmitting(true);
+    try {
+      await authAPI.loginWithPassword(email, password);
+      window.location.href = '/';
+    } catch (err: any) {
+      setError(err?.response?.data?.detail || 'Failed to log in. Please try again.');
+    } finally {
+      setIsSubmitting(false);
+    }
   };
 
   return (
@@ -36,9 +49,61 @@ const LoginPage = () => {
           </p>
         </div>
 
-        <div className="mt-8">
+        <form onSubmit={handleSubmit} className="mt-8 space-y-4">
+          {error && (
+            <p className="text-sm text-red-600 dark:text-red-400 text-center">{error}</p>
+          )}
+          <div>
+            <label htmlFor="email" className="block text-sm font-medium text-gray-700 dark:text-gray-300">
+              Email
+            </label>
+            <input
+              id="email"
+              type="email"
+              required
+              value={email}
+              onChange={(e) => setEmail(e.target.value)}
+              className="mt-1 block w-full rounded-md border-gray-300 shadow-sm focus:border-blue-500 focus:ring-blue-500 dark:bg-gray-700 dark:border-gray-600 dark:text-white"
+            />
+          </div>
+          <div>
+            <label htmlFor="password" className="block text-sm font-medium text-gray-700 dark:text-gray-300">
+              Password
+            </label>
+            <input
+              id="password"
+              type="password"
+              required
+              value={password}
+              onChange={(e) => setPassword(e.target.value)}
+              className="mt-1 block w-full rounded-md border-gray-300 shadow-sm focus:border-blue-500 focus:ring-blue-500 dark:bg-gray-700 dark:border-gray-600 dark:text-white"
+            />
+          </div>
           <button
-            onClick={handleLogin}
+            type="submit"
+            disabled={isSubmitting}
+            className="w-full btn btn-primary justify-center disabled:opacity-50"
+          >
+            {isSubmitting ? 'Signing in...' : 'Sign in'}
+          </button>
+        </form>
+
+        <p className="mt-4 text-center text-sm text-gray-600 dark:text-gray-400">
+          Don't have an account?{' '}
+          <Link to="/register" className="text-blue-600 dark:text-blue-400 hover:underline">
+            Create one
+          </Link>
+        </p>
+
+        <div className="mt-6 flex items-center">
+          <div className="flex-grow border-t border-gray-200 dark:border-gray-700" />
+          <span className="mx-3 text-xs text-gray-400 dark:text-gray-500">OR</span>
+          <div className="flex-grow border-t border-gray-200 dark:border-gray-700" />
+        </div>
+
+        <div className="mt-6">
+          <button
+            onClick={() => authAPI.login()}
             className="w-full flex items-center justify-center px-4 py-2 border border-transparent rounded-md shadow-sm text-base font-medium text-white bg-gray-800 dark:bg-gray-700 hover:bg-gray-900 dark:hover:bg-gray-600"
           >
             <svg
@@ -50,10 +115,6 @@ const LoginPage = () => {
             </svg>
             Sign in with GitHub
           </button>
-        </div>
-
-        <div className="mt-6 text-center text-sm text-gray-500 dark:text-gray-400">
-          <p>Secure authentication powered by GitHub OAuth</p>
         </div>
       </div>
     </div>

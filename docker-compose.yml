@@ -8,5 +8,92 @@ services:
     environment:
       - FRONTEND_URL=http://localhost:8000  # Updated to use the same URL
       - STATIC_FILES_DIR=/app/static
+      - DATA_DIR=/app/data
+      # - API_TOKEN=changeme   # set this to let a custom harness / MCP client authenticate without GitHub OAuth
+      # All empty-safe (self-hosted installs never set any of these) -
+      # passed through from .env so the hosted deployment's control plane
+      # and "Billing" nav link actually work. See GENERATION.md's "Billing".
+      - INTERNAL_API_TOKEN=${INTERNAL_API_TOKEN:-}
+      - BILLING_HANDOFF_SECRET=${BILLING_HANDOFF_SECRET:-}
+      # Empty default falls back to DATA_DIR/.secret_key (generated once,
+      # persisted to disk) - set explicitly here for the hosted deployment
+      # so rotating it is a .env edit, not a "delete a file on the server".
+      - SECRET_KEY=${SECRET_KEY:-}
+      # Uncomment along with the `postgres` service below to run on
+      # PostgreSQL instead of the SQLite default - nothing else changes.
+      # - DATABASE_URL=postgresql+asyncpg://binventory:changeme@postgres:5432/binventory
+      # Photos are stored under DATA_DIR/attachments by default (covered by
+      # the ./data volume below already). Uncomment along with the `minio`
+      # service to use S3-compatible storage instead:
+      # - STORAGE_BACKEND=s3
+      # - S3_BUCKET=binventory
+      # - S3_ENDPOINT_URL=http://minio:9000
+      # - S3_ACCESS_KEY_ID=minioadmin
+      # - S3_SECRET_ACCESS_KEY=changeme123
     volumes:
-      - ./binventory.db:/app/binventory.db  # Persist database
+      - ./data:/app/data  # Persist database + secret key + local-mode attachments across restarts
+    # depends_on:
+    #   - postgres
+    #   - minio
+
+  # Optional: PostgreSQL instead of the SQLite default. Not required for
+  # self-hosting - only worth enabling if you outgrow a single SQLite file
+  # (the hosted, multi-tenant deployment always runs this way).
+  # postgres:
+  #   image: postgres:16-alpine
+  #   environment:
+  #     - POSTGRES_USER=binventory
+  #     - POSTGRES_PASSWORD=changeme
+  #     - POSTGRES_DB=binventory
+  #   volumes:
+  #     - ./data/postgres:/var/lib/postgresql/data
+  #   healthcheck:
+  #     test: ["CMD-SHELL", "pg_isready -U binventory"]
+  #     interval: 5s
+  #     timeout: 5s
+  #     retries: 5
+
+  # Optional: S3-compatible object storage for photos, instead of the local
+  # filesystem default. Not required for self-hosting - the hosted
+  # deployment uses this (or real AWS S3) so multiple app instances can
+  # share one photo store.
+  # minio:
+  #   image: minio/minio:latest
+  #   command: server /data --console-address ":9001"
+  #   environment:
+  #     - MINIO_ROOT_USER=minioadmin
+  #     - MINIO_ROOT_PASSWORD=changeme123
+  #   ports:
+  #     - "9001:9001"  # web console
+  #   volumes:
+  #     - ./data/minio:/data
+  #   healthcheck:
+  #     test: ["CMD", "mc", "ready", "local"]
+  #     interval: 5s
+  #     timeout: 5s
+  #     retries: 5
+  # Create the bucket once after first start: `docker compose exec minio mc alias set local http://localhost:9000 minioadmin changeme123 && docker compose exec minio mc mb local/binventory`
+
+  # Optional: the same inventory exposed as an MCP server over HTTP for a
+  # remote agent harness. Shares the database with the API service above
+  # (same DATA_DIR volume in SQLite mode, or the same DATABASE_URL in
+  # Postgres mode). Uncomment to run it alongside `binventory`. Clients
+  # authenticate with a workspace-bound bearer token created from the
+  # "MCP Access" page (or `POST /api/mcp-credentials`) - not required for
+  # the stdio transport (`python -m app.mcp_server` with no MCP_TRANSPORT
+  # set), which stays a simple trusted local subprocess.
+  # binventory-mcp:
+  #   build:
+  #     context: .
+  #     dockerfile: Dockerfile
+  #   command: python -m app.mcp_server
+  #   working_dir: /app/backend
+  #   ports:
+  #     - "8765:8765"
+  #   environment:
+  #     - DATA_DIR=/app/data
+  #     - MCP_TRANSPORT=streamable-http
+  #     - MCP_HOST=0.0.0.0
+  #     # - DATABASE_URL=postgresql+asyncpg://binventory:changeme@postgres:5432/binventory
+  #   volumes:
+  #     - ./data:/app/data

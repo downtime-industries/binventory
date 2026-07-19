@@ -8,6 +8,12 @@ COPY frontend/package.json ./
 COPY frontend/package-lock.json* ./
 RUN npm install
 
+# Unset (self-hosted default) hides the "Billing" nav link entirely - this
+# repo never talks to Stripe itself, only a separate, optional marketing/
+# billing site (see GENERATION.md's "Billing" section).
+ARG VITE_MARKETING_URL=""
+ENV VITE_MARKETING_URL=$VITE_MARKETING_URL
+
 COPY frontend/ ./
 RUN npm run build
 

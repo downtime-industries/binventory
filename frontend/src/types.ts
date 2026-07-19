@@ -1,0 +1,152 @@
+export type LocationType = 'area' | 'container' | 'bin';
+
+export interface Workspace {
+  id: number;
+  name: string;
+}
+
+export type MembershipRole = 'owner' | 'member';
+
+export interface Membership {
+  workspace: Workspace;
+  role: MembershipRole;
+}
+
+export interface Member {
+  user_id: number;
+  username: string;
+  email: string | null;
+  role: MembershipRole;
+}
+
+export interface InviteOut {
+  token: string;
+  invite_url: string;
+  email: string;
+  role: MembershipRole;
+  expires_at: string;
+}
+
+export interface InvitationPreview {
+  workspace_name: string;
+  email: string;
+  role: MembershipRole;
+  valid: boolean;
+  account_exists: boolean;
+}
+
+export type MCPCredentialScope = 'read_only' | 'read_write';
+
+export interface MCPCredential {
+  id: number;
+  name: string;
+  token_prefix: string;
+  scope: MCPCredentialScope;
+  created_at: string;
+  last_used_at: string | null;
+}
+
+export interface MCPCredentialCreated extends MCPCredential {
+  token: string;
+}
+
+export interface LocationRef {
+  id: number;
+  name: string;
+  type: LocationType;
+}
+
+export interface LocationBreadcrumb {
+  area: LocationRef | null;
+  container: LocationRef | null;
+  bin: LocationRef | null;
+}
+
+export interface LocationSummary {
+  id: number;
+  name: string;
+  type: LocationType;
+  parent_id: number | null;
+  parent_name: string | null;
+  item_count: number;
+  total_quantity: number;
+}
+
+export interface LocationDetail extends LocationSummary {
+  breadcrumb: LocationBreadcrumb;
+  children: LocationSummary[];
+  children_total: number;
+  items: Item[];
+  attachments: Attachment[];
+}
+
+export interface Attachment {
+  id: number;
+  content_type: string;
+  size_bytes: number;
+  width: number;
+  height: number;
+  original_filename: string | null;
+  created_at: string;
+  url: string;
+  thumbnail_url: string;
+}
+
+export interface Tag {
+  id: number;
+  name: string;
+}
+
+export interface TagWithCount extends Tag {
+  item_count: number;
+}
+
+export interface TagDetail {
+  id: number;
+  name: string;
+  item_count: number;
+  total_quantity: number;
+  areas: LocationSummary[];
+  containers: LocationSummary[];
+  bins: LocationSummary[];
+  items: Item[];
+}
+
+export interface Item {
+  id: number;
+  name: string;
+  description: string | null;
+  quantity: number;
+  cost: number;
+  url: string | null;
+  created_at: string;
+  updated_at: string;
+  location: LocationBreadcrumb | null;
+  tags: Tag[];
+  attachments: Attachment[];
+}
+
+export interface ItemInput {
+  name: string;
+  description?: string | null;
+  area?: string | null;
+  container?: string | null;
+  bin?: string | null;
+  quantity?: number;
+  cost?: number;
+  url?: string | null;
+  tags?: string[];
+}
+
+export interface SearchResult {
+  items: Item[];
+  total: number;
+}
+
+export interface AutocompleteResult {
+  items: string[];
+  areas: LocationRef[];
+  containers: (LocationRef & { parent_name: string | null })[];
+  bins: (LocationRef & { parent_name: string | null })[];
+  tags: Tag[];
+}

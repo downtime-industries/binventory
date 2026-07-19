@@ -1,19 +1,7 @@
 import { useMemo } from 'react';
 import { useNavigate } from 'react-router-dom';
 import ItemCard from './ItemCard';
-
-interface Item {
-  id: number;
-  name: string;
-  description: string | null;
-  area: string | null;
-  container: string | null;
-  bin: string | null;
-  quantity: number;
-  cost: number;
-  url: string | null;
-  tags: Array<{ tag: string }>;
-}
+import type { Item } from '../../types';
 
 interface ItemListProps {
   items: Item[];

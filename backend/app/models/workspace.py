@@ -1,0 +1,93 @@
+import enum
+from datetime import datetime
+from typing import Optional
+
+from sqlalchemy import DateTime, Enum, ForeignKey, String, func
+from sqlalchemy.orm import Mapped, mapped_column, relationship
+
+from .base import Base
+
+
+class MembershipRole(str, enum.Enum):
+    owner = "owner"
+    member = "member"
+
+
+class Workspace(Base):
+    """The tenant boundary - everything holding customer data belongs to one
+    of these. Self-hosted installs have exactly one; the hosted product has
+    many. Called "workspace" (not "tenant") throughout the product/UI."""
+
+    __tablename__ = "workspaces"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    name: Mapped[str] = mapped_column(String, nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime, server_default=func.now())
+
+    memberships: Mapped[list["Membership"]] = relationship(
+        back_populates="workspace", cascade="all, delete-orphan"
+    )
+
+
+class User(Base):
+    """`username` is the one identity string every auth method resolves to:
+    the GitHub OAuth `sub` claim, "api-token" for the static-token machine
+    credential, or the email address for password-based accounts (so
+    get_or_create_user/get_current_workspace need no auth-method-specific
+    branching). `password_hash` is null for GitHub-only accounts."""
+
+    __tablename__ = "users"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    username: Mapped[str] = mapped_column(String, nullable=False, unique=True, index=True)
+    email: Mapped[Optional[str]] = mapped_column(String, nullable=True, unique=True)
+    password_hash: Mapped[Optional[str]] = mapped_column(String, nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime, server_default=func.now())
+
+    memberships: Mapped[list["Membership"]] = relationship(
+        back_populates="user", cascade="all, delete-orphan"
+    )
+
+
+class Membership(Base):
+    __tablename__ = "memberships"
+
+    user_id: Mapped[int] = mapped_column(
+        ForeignKey("users.id", ondelete="CASCADE"), primary_key=True
+    )
+    workspace_id: Mapped[int] = mapped_column(
+        ForeignKey("workspaces.id", ondelete="CASCADE"), primary_key=True
+    )
+    role: Mapped[MembershipRole] = mapped_column(
+        Enum(MembershipRole), nullable=False, default=MembershipRole.member
+    )
+
+    user: Mapped["User"] = relationship(back_populates="memberships")
+    workspace: Mapped["Workspace"] = relationship(back_populates="memberships")
+
+
+class Invitation(Base):
+    """A shareable link (not an emailed one - self-hosted has no SMTP
+    dependency) that lets its holder join a workspace as the given role.
+    The owner copies invite_url from the create-invitation response and
+    sends it however they like."""
+
+    __tablename__ = "invitations"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    workspace_id: Mapped[int] = mapped_column(
+        ForeignKey("workspaces.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    email: Mapped[str] = mapped_column(String, nullable=False, index=True)
+    token: Mapped[str] = mapped_column(String, nullable=False, unique=True, index=True)
+    role: Mapped[MembershipRole] = mapped_column(
+        Enum(MembershipRole), nullable=False, default=MembershipRole.member
+    )
+    invited_by_user_id: Mapped[int] = mapped_column(
+        ForeignKey("users.id", ondelete="CASCADE"), nullable=False
+    )
+    created_at: Mapped[datetime] = mapped_column(DateTime, server_default=func.now())
+    expires_at: Mapped[datetime] = mapped_column(DateTime, nullable=False)
+    accepted_at: Mapped[Optional[datetime]] = mapped_column(DateTime, nullable=True)
+
+    workspace: Mapped["Workspace"] = relationship()

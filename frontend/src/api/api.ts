@@ -1,6 +1,26 @@
 import axios from 'axios';
+import type {
+  Attachment,
+  AutocompleteResult,
+  InvitationPreview,
+  InviteOut,
+  Item,
+  ItemInput,
+  LocationDetail,
+  LocationSummary,
+  LocationType,
+  MCPCredential,
+  MCPCredentialCreated,
+  MCPCredentialScope,
+  Member,
+  MembershipRole,
+  Membership,
+  SearchResult,
+  TagDetail,
+  TagWithCount,
+} from '../types';
 
-const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:8000/api';
+const API_URL = import.meta.env.VITE_API_URL || '/api';
 
 // Create an axios instance
 const api = axios.create({
@@ -10,12 +30,16 @@ const api = axios.create({
   },
 });
 
-// Add a request interceptor to include the auth token
+// Add a request interceptor to include the auth token and active workspace
 api.interceptors.request.use(
   (config) => {
     const token = localStorage.getItem('token');
     if (token) {
       config.headers['Authorization'] = `Bearer ${token}`;
+    }
+    const workspaceId = localStorage.getItem('workspaceId');
+    if (workspaceId) {
+      config.headers['X-Workspace-Id'] = workspaceId;
     }
     return config;
   },
@@ -28,114 +52,256 @@ api.interceptors.request.use(
 api.interceptors.response.use(
   (response) => response,
   (error) => {
-    // Handle 401 Unauthorized errors
-    if (error.response && error.response.status === 401) {
+    // A 401 from the login/register attempt itself means "wrong
+    // credentials", not "your session expired" - let it flow through to
+    // the caller's own error handling instead of forcing a redirect that
+    // wipes the error message before it's ever shown.
+    const isAuthAttempt = error.config?.url?.includes('/auth/login') || error.config?.url?.includes('/auth/register');
+    if (error.response && error.response.status === 401 && !isAuthAttempt) {
       localStorage.removeItem('token');
+      localStorage.removeItem('workspaceId');
       window.location.href = '/login';
     }
     return Promise.reject(error);
   }
 );
 
+interface TokenResponse {
+  access_token: string;
+  token_type: string;
+}
+
+function storeToken(token: string) {
+  localStorage.setItem('token', token);
+  // A fresh login/registration should re-resolve the active workspace from
+  // scratch rather than keep whatever the previous session had selected.
+  localStorage.removeItem('workspaceId');
+}
+
 // Auth API
 export const authAPI = {
   login: async () => {
     window.location.href = `${API_URL}/auth/login`;
   },
-  
+
+  loginWithPassword: async (email: string, password: string): Promise<void> => {
+    const response = await api.post<TokenResponse>('/auth/login', { email, password });
+    storeToken(response.data.access_token);
+  },
+
+  register: async (email: string, password: string): Promise<void> => {
+    const response = await api.post<TokenResponse>('/auth/register', { email, password });
+    storeToken(response.data.access_token);
+  },
+
   logout: () => {
     localStorage.removeItem('token');
+    localStorage.removeItem('workspaceId');
     window.location.href = '/';
   },
-  
+
   handleCallback: async (token: string) => {
-    localStorage.setItem('token', token);
-  }
+    storeToken(token);
+  },
+
+  getBillingToken: async (): Promise<string> => {
+    const response = await api.get<{ token: string }>('/auth/billing-token');
+    return response.data.token;
+  },
 };
+
+export interface ItemsQuery {
+  search?: string;
+  location_id?: number;
+  tag?: string;
+  skip?: number;
+  limit?: number;
+}
 
 // Items API
 export const itemsAPI = {
-  getItems: async (params: any = {}) => {
+  getItems: async (params: ItemsQuery = {}): Promise<SearchResult> => {
     const response = await api.get('/items', { params });
     return response.data;
   },
-  
-  getItem: async (id: number) => {
+
+  getItem: async (id: number): Promise<Item> => {
     const response = await api.get(`/items/${id}`);
     return response.data;
   },
-  
-  createItem: async (itemData: any) => {
+
+  createItem: async (itemData: ItemInput): Promise<Item> => {
     const response = await api.post('/items', itemData);
     return response.data;
   },
-  
-  updateItem: async (id: number, itemData: any) => {
+
+  updateItem: async (id: number, itemData: Partial<ItemInput>): Promise<Item> => {
     const response = await api.put(`/items/${id}`, itemData);
     return response.data;
   },
-  
-  deleteItem: async (id: number) => {
+
+  deleteItem: async (id: number): Promise<{ message: string }> => {
     const response = await api.delete(`/items/${id}`);
     return response.data;
   },
-  
-  searchAutocomplete: async (query: string) => {
+
+  searchAutocomplete: async (query: string): Promise<AutocompleteResult> => {
     const response = await api.get('/search/autocomplete', {
-      params: { q: query }
+      params: { q: query },
     });
     return response.data;
-  }
+  },
+};
+
+export interface LocationsQuery {
+  type?: LocationType;
+  parent_id?: number;
+  search?: string;
+}
+
+// Locations API - areas, containers, and bins are all "locations" that nest
+// under one another (container under area, bin under container).
+export const locationsAPI = {
+  getLocations: async (params: LocationsQuery = {}): Promise<LocationSummary[]> => {
+    const response = await api.get('/locations', { params });
+    return response.data;
+  },
+
+  getLocation: async (id: number): Promise<LocationDetail> => {
+    const response = await api.get(`/locations/${id}`);
+    return response.data;
+  },
+
+  createLocation: async (data: {
+    name: string;
+    type: LocationType;
+    parent_id?: number | null;
+  }): Promise<LocationSummary> => {
+    const response = await api.post('/locations', data);
+    return response.data;
+  },
+
+  updateLocation: async (
+    id: number,
+    data: { name?: string; parent_id?: number | null }
+  ): Promise<LocationSummary> => {
+    const response = await api.patch(`/locations/${id}`, data);
+    return response.data;
+  },
+
+  deleteLocation: async (id: number): Promise<{ message: string }> => {
+    const response = await api.delete(`/locations/${id}`);
+    return response.data;
+  },
 };
 
 // Tags API
 export const tagsAPI = {
-  getTags: async () => {
+  getTags: async (): Promise<TagWithCount[]> => {
     const response = await api.get('/tags');
     return response.data;
   },
-  
-  getTag: async (tag: string) => {
-    const response = await api.get(`/tags/${tag}`);
-    return response.data;
-  }
-};
 
-// Areas API
-export const areasAPI = {
-  getAreas: async () => {
-    const response = await api.get('/areas');
+  getTag: async (name: string): Promise<TagDetail> => {
+    const response = await api.get(`/tags/${encodeURIComponent(name)}`);
     return response.data;
   },
-  
-  getArea: async (area: string) => {
-    const response = await api.get(`/areas/${area}`);
-    return response.data;
-  }
 };
 
-// Containers API
-export const containersAPI = {
-  getContainers: async (params: any = {}) => {
-    const response = await api.get('/containers', { params });
+// Workspaces API
+export const workspacesAPI = {
+  listMyWorkspaces: async (): Promise<Membership[]> => {
+    const response = await api.get('/workspaces');
     return response.data;
   },
-  
-  getContainer: async (container: string, params: any = {}) => {
-    const response = await api.get(`/containers/${container}`, { params });
-    return response.data;
-  }
+
+  switchTo: (workspaceId: number) => {
+    localStorage.setItem('workspaceId', String(workspaceId));
+  },
 };
 
-// Bins API
-export const binsAPI = {
-  getBins: async (params: any = {}) => {
-    const response = await api.get('/bins', { params });
+// Members API (current workspace, resolved via the X-Workspace-Id header)
+export const membersAPI = {
+  list: async (): Promise<Member[]> => {
+    const response = await api.get('/members');
     return response.data;
   },
-  
-  getBin: async (bin: string, params: any = {}) => {
-    const response = await api.get(`/bins/${bin}`, { params });
+
+  remove: async (userId: number): Promise<{ message: string }> => {
+    const response = await api.delete(`/members/${userId}`);
     return response.data;
-  }
+  },
+};
+
+// Invitations API
+export const invitationsAPI = {
+  create: async (email: string, role: MembershipRole = 'member'): Promise<InviteOut> => {
+    const response = await api.post('/invitations', { email, role });
+    return response.data;
+  },
+
+  preview: async (token: string): Promise<InvitationPreview> => {
+    const response = await api.get(`/invitations/${token}`);
+    return response.data;
+  },
+
+  accept: async (token: string, password?: string): Promise<void> => {
+    const response = await api.post<TokenResponse>(`/invitations/${token}/accept`, { password });
+    storeToken(response.data.access_token);
+  },
+};
+
+// Attachments API
+export const attachmentsAPI = {
+  uploadForItem: async (itemId: number, file: File): Promise<Attachment> => {
+    const formData = new FormData();
+    formData.append('file', file);
+    const response = await api.post(`/items/${itemId}/attachments`, formData, {
+      headers: { 'Content-Type': 'multipart/form-data' },
+    });
+    return response.data;
+  },
+
+  uploadForLocation: async (locationId: number, file: File): Promise<Attachment> => {
+    const formData = new FormData();
+    formData.append('file', file);
+    const response = await api.post(`/locations/${locationId}/attachments`, formData, {
+      headers: { 'Content-Type': 'multipart/form-data' },
+    });
+    return response.data;
+  },
+
+  remove: async (attachmentId: number): Promise<{ message: string }> => {
+    const response = await api.delete(`/attachments/${attachmentId}`);
+    return response.data;
+  },
+
+  // Attachment content is served from an authenticated endpoint (not a
+  // plain public URL), so a bare <img src="..."> can't load it directly -
+  // the browser won't attach our bearer token/workspace header to that
+  // request. Fetch the bytes through the authenticated axios client
+  // instead and hand back a blob: URL for <img> to use.
+  fetchAsObjectUrl: async (relativeUrl: string): Promise<string> => {
+    const response = await api.get(relativeUrl, { responseType: 'blob' });
+    return URL.createObjectURL(response.data);
+  },
+};
+
+// MCP credentials API (workspace owner only) - revocable bearer tokens for
+// an agent harness to talk to this workspace's MCP server.
+export const mcpCredentialsAPI = {
+  list: async (): Promise<MCPCredential[]> => {
+    const response = await api.get('/mcp-credentials');
+    return response.data;
+  },
+
+  create: async (name: string, scope: MCPCredentialScope = 'read_write'): Promise<MCPCredentialCreated> => {
+    const response = await api.post('/mcp-credentials', { name, scope });
+    return response.data;
+  },
+
+  revoke: async (credentialId: number): Promise<{ message: string }> => {
+    const response = await api.delete(`/mcp-credentials/${credentialId}`);
+    return response.data;
+  },
 };

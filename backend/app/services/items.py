@@ -1,0 +1,301 @@
+from typing import Optional
+
+from sqlalchemy import func, select, text
+from sqlalchemy.exc import OperationalError
+from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm import selectinload
+
+from ..models import Item, Location, LocationType, Tag, item_tags
+from ..schemas import ItemCreate, ItemOut, ItemUpdate, TagRef
+from .attachments import list_attachments_for_item, to_attachment_out
+from .locations import get_breadcrumb, get_descendant_ids, list_locations, resolve_location_chain
+from .tags import get_or_create_tag, get_tag_by_name
+
+
+def _item_query(workspace_id: int):
+    return (
+        select(Item)
+        .options(selectinload(Item.location), selectinload(Item.tags))
+        .where(Item.workspace_id == workspace_id)
+    )
+
+
+async def _fetch_item(session: AsyncSession, workspace_id: int, item_id: int) -> Optional[Item]:
+    stmt = _item_query(workspace_id).where(Item.id == item_id)
+    return (await session.execute(stmt)).scalar_one_or_none()
+
+
+async def to_item_out(session: AsyncSession, item: Item) -> ItemOut:
+    breadcrumb = await get_breadcrumb(session, item.location)
+    attachments = await list_attachments_for_item(session, item.workspace_id, item.id)
+    return ItemOut(
+        id=item.id,
+        name=item.name,
+        description=item.description,
+        quantity=item.quantity,
+        cost=item.cost,
+        url=item.url,
+        created_at=item.created_at,
+        updated_at=item.updated_at,
+        location=breadcrumb,
+        tags=[TagRef.model_validate(t) for t in item.tags],
+        attachments=[to_attachment_out(a) for a in attachments],
+    )
+
+
+def _is_postgres(session: AsyncSession) -> bool:
+    return session.get_bind().dialect.name == "postgresql"
+
+
+async def _fts_match_ids(session: AsyncSession, query: str) -> set[int]:
+    """Raw full-text-search id matches, independent of workspace.
+
+    On SQLite this hits the items_fts virtual table (rowid = items.id); on
+    Postgres it hits the generated `search_vector` tsvector column on items
+    directly. Neither carries a workspace_id filter of its own (the FTS5
+    table structurally can't), so callers must intersect with a
+    workspace-scoped items query before using these ids - see
+    _search_item_ids below, which is the only caller.
+    """
+    if _is_postgres(session):
+        # websearch_to_tsquery tolerates arbitrary user input (quotes,
+        # punctuation, stray operators) without raising, unlike FTS5 MATCH.
+        rows = await session.execute(
+            text("SELECT id FROM items WHERE search_vector @@ websearch_to_tsquery('english', :q)"),
+            {"q": query},
+        )
+        return {row[0] for row in rows.all()}
+
+    try:
+        rows = await session.execute(
+            text("SELECT rowid FROM items_fts WHERE items_fts MATCH :q"), {"q": query}
+        )
+        return {row[0] for row in rows.all()}
+    except OperationalError:
+        # Invalid FTS5 query syntax (stray quotes/operators) - fall back to no FTS matches.
+        await session.rollback()
+        return set()
+
+
+async def _search_item_ids(session: AsyncSession, workspace_id: int, search: str) -> set[int]:
+    candidate_ids = await _fts_match_ids(session, search)
+
+    like = f"%{search}%"
+
+    loc_rows = await session.execute(
+        select(Location.id).where(Location.workspace_id == workspace_id, Location.name.ilike(like))
+    )
+    for (loc_id,) in loc_rows.all():
+        descendant_ids = await get_descendant_ids(session, workspace_id, loc_id)
+        item_rows = await session.execute(
+            select(Item.id).where(Item.workspace_id == workspace_id, Item.location_id.in_(descendant_ids))
+        )
+        candidate_ids.update(row[0] for row in item_rows.all())
+
+    tag_rows = await session.execute(
+        select(Item.id)
+        .join(item_tags, item_tags.c.item_id == Item.id)
+        .join(Tag, Tag.id == item_tags.c.tag_id)
+        .where(Item.workspace_id == workspace_id, Tag.workspace_id == workspace_id, Tag.name.ilike(like))
+    )
+    candidate_ids.update(row[0] for row in tag_rows.all())
+
+    if not candidate_ids:
+        return set()
+
+    # The FTS matches above may include ids from other workspaces (FTS5 has
+    # no workspace concept) - this is the one place that actually enforces
+    # isolation on the combined result.
+    scoped_rows = await session.execute(
+        select(Item.id).where(Item.workspace_id == workspace_id, Item.id.in_(candidate_ids))
+    )
+    return {row[0] for row in scoped_rows.all()}
+
+
+async def list_items(
+    session: AsyncSession,
+    workspace_id: int,
+    search: Optional[str] = None,
+    location_id: Optional[int] = None,
+    tag: Optional[str] = None,
+    skip: int = 0,
+    limit: int = 100,
+) -> tuple[list[ItemOut], int]:
+    stmt = _item_query(workspace_id)
+
+    if location_id is not None:
+        descendant_ids = await get_descendant_ids(session, workspace_id, location_id)
+        if not descendant_ids:
+            return [], 0
+        stmt = stmt.where(Item.location_id.in_(descendant_ids))
+
+    if tag:
+        tag_row = await get_tag_by_name(session, workspace_id, tag)
+        if tag_row is None:
+            return [], 0
+        stmt = stmt.join(item_tags, item_tags.c.item_id == Item.id).where(
+            item_tags.c.tag_id == tag_row.id
+        )
+
+    if search:
+        ids = await _search_item_ids(session, workspace_id, search)
+        if not ids:
+            return [], 0
+        stmt = stmt.where(Item.id.in_(ids))
+
+    count_stmt = select(func.count()).select_from(stmt.with_only_columns(Item.id).subquery())
+    total = (await session.execute(count_stmt)).scalar_one()
+
+    stmt = stmt.order_by(Item.id.desc()).offset(skip).limit(limit)
+    items = (await session.execute(stmt)).scalars().unique().all()
+
+    return [await to_item_out(session, item) for item in items], total
+
+
+async def get_item(session: AsyncSession, workspace_id: int, item_id: int) -> Optional[ItemOut]:
+    item = await _fetch_item(session, workspace_id, item_id)
+    if item is None:
+        return None
+    return await to_item_out(session, item)
+
+
+async def create_item(session: AsyncSession, workspace_id: int, data: ItemCreate) -> ItemOut:
+    location = await resolve_location_chain(session, workspace_id, data.area, data.container, data.bin)
+
+    tags = []
+    for tag_name in data.tags or []:
+        tags.append(await get_or_create_tag(session, workspace_id, tag_name))
+
+    # Passing location/tags in the constructor (rather than assigning after
+    # flush) keeps those relationship attributes populated in-memory, so
+    # to_item_out can read them straight away without an async lazy-load.
+    item = Item(
+        workspace_id=workspace_id,
+        name=data.name,
+        description=data.description,
+        location=location,
+        quantity=data.quantity,
+        cost=data.cost,
+        url=data.url,
+        tags=tags,
+    )
+    session.add(item)
+    await session.commit()
+
+    return await to_item_out(session, item)
+
+
+async def update_item(
+    session: AsyncSession, workspace_id: int, item_id: int, data: ItemUpdate
+) -> Optional[ItemOut]:
+    item = await _fetch_item(session, workspace_id, item_id)
+    if item is None:
+        return None
+
+    if data.name is not None:
+        item.name = data.name
+    if data.description is not None:
+        item.description = data.description
+    if data.quantity is not None:
+        item.quantity = data.quantity
+    if data.cost is not None:
+        item.cost = data.cost
+    if data.url is not None:
+        item.url = data.url
+
+    if data.area is not None or data.container is not None or data.bin is not None:
+        current = await get_breadcrumb(session, item.location)
+
+        def _name(new_value: Optional[str], current_ref) -> Optional[str]:
+            value = new_value if new_value is not None else (current_ref.name if current_ref else None)
+            return value or None
+
+        area_name = _name(data.area, current.area if current else None)
+        container_name = _name(data.container, current.container if current else None)
+        bin_name = _name(data.bin, current.bin if current else None)
+
+        new_location = await resolve_location_chain(session, workspace_id, area_name, container_name, bin_name)
+        # Assigning the relationship (not just location_id) keeps the
+        # already-loaded `location` attribute in sync for the to_item_out
+        # call below - setting only the FK would leave it pointing at the
+        # stale, previously-loaded Location object.
+        item.location = new_location
+
+    if data.tags is not None:
+        item.tags.clear()
+        for tag_name in data.tags:
+            tag = await get_or_create_tag(session, workspace_id, tag_name)
+            item.tags.append(tag)
+
+    await session.commit()
+    # `updated_at` is a server-side onupdate value - SQLAlchemy expires it
+    # after the UPDATE flush, so it must be re-fetched with an explicit
+    # (awaited) refresh rather than touched via implicit lazy-load.
+    await session.refresh(item, attribute_names=["updated_at"])
+
+    return await to_item_out(session, item)
+
+
+async def delete_item(session: AsyncSession, workspace_id: int, item_id: int) -> bool:
+    item = await _fetch_item(session, workspace_id, item_id)
+    if item is None:
+        return False
+    await session.delete(item)
+    await session.commit()
+    return True
+
+
+async def search_autocomplete(session: AsyncSession, workspace_id: int, q: str, limit: int = 10) -> dict:
+    item_names: set[str] = set()
+    if _is_postgres(session):
+        rows = await session.execute(
+            text(
+                """
+                SELECT DISTINCT name
+                FROM items
+                WHERE workspace_id = :workspace_id AND search_vector @@ websearch_to_tsquery('english', :q)
+                LIMIT :limit
+                """
+            ),
+            {"q": q, "workspace_id": workspace_id, "limit": limit},
+        )
+        item_names = {row[0] for row in rows.all()}
+    else:
+        try:
+            rows = await session.execute(
+                text(
+                    """
+                    SELECT DISTINCT i.name
+                    FROM items i
+                    JOIN items_fts ON items_fts.rowid = i.id
+                    WHERE items_fts MATCH :q AND i.workspace_id = :workspace_id
+                    LIMIT :limit
+                    """
+                ),
+                {"q": q, "workspace_id": workspace_id, "limit": limit},
+            )
+            item_names = {row[0] for row in rows.all()}
+        except OperationalError:
+            await session.rollback()
+
+    areas = await list_locations(session, workspace_id, type=LocationType.area, search=q)
+    containers = await list_locations(session, workspace_id, type=LocationType.container, search=q)
+    bins = await list_locations(session, workspace_id, type=LocationType.bin, search=q)
+
+    tag_rows = await session.execute(
+        select(Tag)
+        .where(Tag.workspace_id == workspace_id, Tag.name.ilike(f"%{q}%"))
+        .order_by(Tag.name)
+        .limit(limit)
+    )
+    tags = tag_rows.scalars().all()
+
+    return {
+        "items": list(item_names)[:limit],
+        "areas": [{"id": a.id, "name": a.name} for a in areas[:limit]],
+        "containers": [
+            {"id": c.id, "name": c.name, "parent_name": c.parent_name} for c in containers[:limit]
+        ],
+        "bins": [{"id": b.id, "name": b.name, "parent_name": b.parent_name} for b in bins[:limit]],
+        "tags": [{"id": t.id, "name": t.name} for t in tags],
+    }

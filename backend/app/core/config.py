@@ -1,0 +1,78 @@
+import os
+import secrets
+from pathlib import Path
+
+from dotenv import load_dotenv
+
+# Load environment variables from a .env file at the project root, if present.
+_root_dir = Path(__file__).resolve().parents[3]
+load_dotenv(_root_dir / ".env")
+
+DATA_DIR = Path(os.environ.get("DATA_DIR", _root_dir))
+DATA_DIR.mkdir(parents=True, exist_ok=True)
+
+DATABASE_URL = os.environ.get("DATABASE_URL", f"sqlite+aiosqlite:///{DATA_DIR}/binventory.db")
+
+FRONTEND_URL = os.environ.get("FRONTEND_URL", "http://localhost:3000")
+
+GITHUB_CLIENT_ID = os.environ.get("GITHUB_CLIENT_ID", "")
+GITHUB_CLIENT_SECRET = os.environ.get("GITHUB_CLIENT_SECRET", "")
+
+ACCESS_TOKEN_EXPIRE_MINUTES = 60 * 24  # 1 day
+JWT_ALGORITHM = "HS256"
+
+# A static bearer token for machine clients (MCP server / custom harnesses) that
+# can't do an interactive GitHub OAuth redirect. Optional - if unset, only
+# GitHub-issued JWTs are accepted.
+API_TOKEN = os.environ.get("API_TOKEN")
+
+# Attachment storage. "local" (default, self-hosted) writes under
+# ATTACHMENTS_DIR; "s3" talks to any S3-compatible endpoint (real AWS S3,
+# or MinIO/etc. locally via S3_ENDPOINT_URL) - same code path either way.
+STORAGE_BACKEND = os.environ.get("STORAGE_BACKEND", "local").lower()
+ATTACHMENTS_DIR = Path(os.environ.get("ATTACHMENTS_DIR", str(DATA_DIR / "attachments")))
+S3_BUCKET = os.environ.get("S3_BUCKET")
+S3_ENDPOINT_URL = os.environ.get("S3_ENDPOINT_URL")
+S3_REGION = os.environ.get("S3_REGION", "us-east-1")
+S3_ACCESS_KEY_ID = os.environ.get("S3_ACCESS_KEY_ID")
+S3_SECRET_ACCESS_KEY = os.environ.get("S3_SECRET_ACCESS_KEY")
+
+MAX_ATTACHMENT_SIZE_BYTES = int(os.environ.get("MAX_ATTACHMENT_SIZE_BYTES", str(10 * 1024 * 1024)))
+
+# Shared secret for the internal entitlements API (backend/app/routes/internal.py)
+# - the *only* thing the private billing control plane is allowed to call.
+# Unset by default, which fails every request closed (no self-hosted install
+# ever needs to set this; only the hosted deployment, alongside the control
+# plane, does).
+INTERNAL_API_TOKEN = os.environ.get("INTERNAL_API_TOKEN")
+
+# Separate shared secret (never reused from INTERNAL_API_TOKEN, so a leak of
+# one doesn't compromise the other) that signs short-lived billing-handoff
+# tokens - see auth/billing_handoff.py. Lets the "Billing" nav link prove
+# who's logged in to the separate marketing/billing site without that site
+# ever seeing this app's session token, and without the billing site having
+# to just trust whatever email a visitor types in. Unset by default; the
+# nav link itself is hidden unless VITE_MARKETING_URL is set at build time.
+BILLING_HANDOFF_SECRET = os.environ.get("BILLING_HANDOFF_SECRET")
+
+
+def _persistent_secret_key() -> str:
+    """Return SECRET_KEY from the environment, or a value persisted on disk.
+
+    Generating a fresh random secret on every process start (the old behavior)
+    silently invalidates every session and JWT each time the server restarts.
+    """
+    env_value = os.environ.get("SECRET_KEY")
+    if env_value:
+        return env_value
+
+    secret_file = DATA_DIR / ".secret_key"
+    if secret_file.exists():
+        return secret_file.read_text().strip()
+
+    generated = secrets.token_urlsafe(32)
+    secret_file.write_text(generated)
+    return generated
+
+
+SECRET_KEY = _persistent_secret_key()

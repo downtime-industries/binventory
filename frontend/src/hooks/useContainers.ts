@@ -1,14 +1,9 @@
 import { useQuery } from 'react-query';
-import { containersAPI } from '../api/api';
+import { locationsAPI } from '../api/api';
 
-// Hook for fetching all containers
-export const useContainers = (params = {}) => {
-  return useQuery(['containers', params], () => containersAPI.getContainers(params));
-};
-
-// Hook for fetching a single container by name
-export const useContainer = (container: string, params = {}) => {
-  return useQuery(['container', container, params], () => containersAPI.getContainer(container, params), {
-    enabled: !!container,
-  });
+// Hook for fetching containers, optionally scoped to a parent area
+export const useContainers = (params: { area_id?: number } = {}) => {
+  return useQuery(['containers', params], () =>
+    locationsAPI.getLocations({ type: 'container', parent_id: params.area_id })
+  );
 };
