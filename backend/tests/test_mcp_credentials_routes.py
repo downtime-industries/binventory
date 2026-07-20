@@ -8,6 +8,7 @@ from httpx import ASGITransport, AsyncClient
 
 from app.database import get_session
 from app.main import app
+from app.services import entitlements as entitlements_service
 
 
 @pytest.fixture
@@ -59,6 +60,20 @@ async def test_owner_can_create_list_and_revoke_credential(client, workspace_id)
 
     list_after_resp = await client.get("/api/mcp-credentials", headers=_auth(owner_token))
     assert list_after_resp.json() == []
+
+
+async def test_create_credential_blocked_when_mcp_disabled_by_plan(client, session, workspace_id):
+    owner_token = await _register(client, "alice@example.com")
+    await entitlements_service.set_entitlements(
+        session, workspace_id, plan_name="free", max_members=None, mcp_enabled=False, storage_quota_bytes=None
+    )
+
+    create_resp = await client.post(
+        "/api/mcp-credentials",
+        headers=_auth(owner_token),
+        json={"name": "Claude Desktop", "scope": "read_write"},
+    )
+    assert create_resp.status_code == 402
 
 
 async def test_revoke_unknown_credential_404s(client, workspace_id):

@@ -1,14 +1,25 @@
 """MCP server exposing Binventory's inventory as tools for an agent harness.
 
-Runs as its own process, sharing the same SQLite database as the FastAPI
-backend (they can run side by side, or this can run standalone). It talks
-directly to the services layer used by the REST API, so behavior - location
-get-or-create resolution, tag handling, recursive location stats - stays in
-one place.
+Defines the `mcp` FastMCP instance and its tools. Two ways it actually gets
+served:
 
-Usage:
+- The streamable-http transport is mounted directly into the main FastAPI
+  app (`app/main.py`, at `/mcp`) - this is what remote clients (Open WebUI,
+  ChatGPT connectors, Claude.ai custom connectors, etc.) hit in the normal
+  case, riding the same process/port as the REST API.
+- This file can also run standalone as its own process (`python -m
+  app.mcp_server`), sharing the same database as the FastAPI backend. Only
+  needed for the stdio transport (a locally-spawned trusted subprocess -
+  not available any other way) or if you specifically want MCP traffic
+  fully isolated from the API process.
+
+It talks directly to the services layer used by the REST API, so behavior -
+location get-or-create resolution, tag handling, recursive location stats -
+stays in one place.
+
+Usage (standalone process only - see above):
     python -m app.mcp_server                       # stdio transport (default)
-    MCP_TRANSPORT=streamable-http python -m app.mcp_server   # HTTP transport
+    MCP_TRANSPORT=streamable-http python -m app.mcp_server   # HTTP transport, isolated from the API process
 
 Environment:
     DATABASE_URL      - same variable the API server reads (defaults to the
@@ -99,9 +110,25 @@ class MCPTokenAuthMiddleware:
         token = auth_header[len("bearer "):]
         async with AsyncSessionLocal() as session:
             credential = await services.mcp_credentials.get_credential_by_token(session, token)
+            if credential is not None:
+                # Re-checked on every request (not just at credential
+                # creation) so a plan downgrade revokes MCP access
+                # immediately, not just for tokens created after the
+                # downgrade - one extra indexed lookup in a session this
+                # middleware already opens per request.
+                effective = await services.entitlements.get_effective_entitlements(
+                    session, credential.workspace_id
+                )
 
         if credential is None:
             response = JSONResponse({"error": "invalid or revoked token"}, status_code=401)
+            await response(scope, receive, send)
+            return
+
+        if not effective.mcp_enabled:
+            response = JSONResponse(
+                {"error": "MCP access is not included in this workspace's current plan"}, status_code=402
+            )
             await response(scope, receive, send)
             return
 

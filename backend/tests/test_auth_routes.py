@@ -10,6 +10,7 @@ from httpx import ASGITransport, AsyncClient
 
 from app.database import get_session
 from app.main import app
+from app.services import entitlements as entitlements_service
 
 
 @pytest.fixture
@@ -96,6 +97,22 @@ async def test_invite_flow_end_to_end(client, workspace_id):
     # Carol lands in the workspace she was invited to, automatically.
     carol_workspaces = await client.get("/api/workspaces", headers=_auth(carol_token))
     assert carol_workspaces.json()[0]["role"] == "member"
+
+
+async def test_invite_rejected_with_402_when_at_member_limit(client, session, workspace_id):
+    owner_token = await _register(client, "alice@example.com")
+    workspaces_resp = await client.get("/api/workspaces", headers=_auth(owner_token))
+    alice_workspace_id = workspaces_resp.json()[0]["workspace"]["id"]
+
+    # Alice alone already fills a 1-member cap.
+    await entitlements_service.set_entitlements(
+        session, alice_workspace_id, plan_name="solo", max_members=1, mcp_enabled=True, storage_quota_bytes=None
+    )
+
+    invite_resp = await client.post(
+        "/api/invitations", headers=_auth(owner_token), json={"email": "carol@example.com"}
+    )
+    assert invite_resp.status_code == 402
 
 
 async def test_authenticated_accept_attaches_current_account(client, workspace_id):

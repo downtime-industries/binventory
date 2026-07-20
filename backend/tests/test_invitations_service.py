@@ -3,7 +3,9 @@ from datetime import datetime, timedelta
 import pytest
 
 from app.models import MembershipRole
+from app.services import entitlements as entitlements_service
 from app.services import workspaces as workspaces_service
+from app.services.entitlements import EntitlementLimitError
 from app.services.workspaces import AuthError
 
 
@@ -116,3 +118,113 @@ async def test_remove_member_rejects_removing_last_owner(session, workspace_id):
 async def test_remove_member_not_found_returns_false(session, workspace_id):
     await _register(session, "alice@example.com")
     assert await workspaces_service.remove_member(session, workspace_id, 999999) is False
+
+
+# --- Entitlement enforcement (Phase 8) ---
+
+
+async def _set_max_members(session, workspace_id, max_members):
+    await entitlements_service.set_entitlements(
+        session,
+        workspace_id,
+        plan_name="solo",
+        max_members=max_members,
+        mcp_enabled=True,
+        storage_quota_bytes=None,
+    )
+
+
+async def test_create_invitation_rejects_when_at_member_limit(session, workspace_id):
+    owner = await _register(session, "alice@example.com")
+    invitation = await workspaces_service.create_invitation(session, workspace_id, owner.id, "carol@example.com")
+    await workspaces_service.accept_invitation_as_new_user(session, invitation.token, "carols-secret-1")
+
+    await _set_max_members(session, workspace_id, 1)
+
+    with pytest.raises(EntitlementLimitError):
+        await workspaces_service.create_invitation(session, workspace_id, owner.id, "dave@example.com")
+
+
+async def test_create_invitation_allowed_when_below_limit(session, workspace_id):
+    owner = await _register(session, "alice@example.com")
+    await _set_max_members(session, workspace_id, 5)
+
+    invitation = await workspaces_service.create_invitation(session, workspace_id, owner.id, "carol@example.com")
+    assert invitation is not None
+
+
+async def test_accept_invitation_as_new_user_rejects_when_at_member_limit(session, workspace_id):
+    owner = await _register(session, "alice@example.com")  # bootstraps in as workspace_id's owner - 1 slot used
+    invitation1 = await workspaces_service.create_invitation(session, workspace_id, owner.id, "carol@example.com")
+    invitation2 = await workspaces_service.create_invitation(session, workspace_id, owner.id, "dave@example.com")
+
+    await _set_max_members(session, workspace_id, 2)  # room for owner + carol, not owner + carol + dave
+    await workspaces_service.accept_invitation_as_new_user(session, invitation1.token, "carols-secret-1")
+
+    with pytest.raises(EntitlementLimitError):
+        await workspaces_service.accept_invitation_as_new_user(session, invitation2.token, "daves-secret-1")
+
+    assert await workspaces_service.get_user_by_email(session, "dave@example.com") is None
+
+
+async def test_accept_invitation_as_current_user_rejects_when_at_member_limit(session, workspace_id):
+    owner = await _register(session, "alice@example.com")  # bootstraps in as workspace_id's owner - 1 slot used
+    bob = await _register(session, "bob@example.com")
+    invitation1 = await workspaces_service.create_invitation(session, workspace_id, owner.id, "carol@example.com")
+    invitation2 = await workspaces_service.create_invitation(session, workspace_id, owner.id, "bob-invite@example.com")
+
+    await _set_max_members(session, workspace_id, 2)  # room for owner + carol, not owner + carol + bob
+    await workspaces_service.accept_invitation_as_new_user(session, invitation1.token, "carols-secret-1")
+
+    with pytest.raises(EntitlementLimitError):
+        await workspaces_service.accept_invitation_as_current_user(session, invitation2.token, bob)
+
+    memberships = await workspaces_service.list_memberships(session, bob.id)
+    assert workspace_id not in {m.workspace_id for m in memberships}
+
+
+async def test_accept_invitation_twice_is_idempotent_even_at_member_limit(session, workspace_id):
+    owner = await _register(session, "alice@example.com")  # bootstraps in as workspace_id's owner - 1 slot used
+    bob = await _register(session, "bob@example.com")
+    invitation = await workspaces_service.create_invitation(session, workspace_id, owner.id, "bob@example.com")
+
+    await _set_max_members(session, workspace_id, 2)  # room for owner + bob
+    await workspaces_service.accept_invitation_as_current_user(session, invitation.token, bob)
+    # Now at the cap - re-accepting the SAME invitation must still no-op,
+    # not raise, since the already-a-member short-circuit takes priority.
+    await workspaces_service.accept_invitation_as_current_user(session, invitation.token, bob)
+
+    memberships = await workspaces_service.list_memberships(session, bob.id)
+    assert len([m for m in memberships if m.workspace_id == workspace_id]) == 1
+
+
+async def test_accept_invitation_succeeds_after_limit_raised(session, workspace_id):
+    owner = await _register(session, "alice@example.com")  # bootstraps in as workspace_id's owner - 1 slot used
+    invitation1 = await workspaces_service.create_invitation(session, workspace_id, owner.id, "carol@example.com")
+    invitation2 = await workspaces_service.create_invitation(session, workspace_id, owner.id, "dave@example.com")
+
+    await _set_max_members(session, workspace_id, 2)  # room for owner + carol, not owner + carol + dave
+    await workspaces_service.accept_invitation_as_new_user(session, invitation1.token, "carols-secret-1")
+
+    with pytest.raises(EntitlementLimitError):
+        await workspaces_service.accept_invitation_as_new_user(session, invitation2.token, "daves-secret-1")
+
+    # Raise the cap - the same still-valid invitation now succeeds, proving
+    # the check is live rather than decided/cached at invite-creation time.
+    await _set_max_members(session, workspace_id, 5)
+    dave = await workspaces_service.accept_invitation_as_new_user(session, invitation2.token, "daves-secret-1")
+    assert dave.email == "dave@example.com"
+
+
+async def test_create_invitation_allowed_after_removing_member_frees_slot(session, workspace_id):
+    owner = await _register(session, "alice@example.com")  # bootstraps in as workspace_id's owner - 1 slot used
+    invitation = await workspaces_service.create_invitation(session, workspace_id, owner.id, "carol@example.com")
+    carol = await workspaces_service.accept_invitation_as_new_user(session, invitation.token, "carols-secret-1")
+
+    await _set_max_members(session, workspace_id, 2)  # owner + carol now exactly fill it
+    with pytest.raises(EntitlementLimitError):
+        await workspaces_service.create_invitation(session, workspace_id, owner.id, "dave@example.com")
+
+    await workspaces_service.remove_member(session, workspace_id, carol.id)
+    invitation2 = await workspaces_service.create_invitation(session, workspace_id, owner.id, "dave@example.com")
+    assert invitation2 is not None

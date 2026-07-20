@@ -74,14 +74,17 @@ services:
   #     retries: 5
   # Create the bucket once after first start: `docker compose exec minio mc alias set local http://localhost:9000 minioadmin changeme123 && docker compose exec minio mc mb local/binventory`
 
-  # Optional: the same inventory exposed as an MCP server over HTTP for a
-  # remote agent harness. Shares the database with the API service above
-  # (same DATA_DIR volume in SQLite mode, or the same DATABASE_URL in
-  # Postgres mode). Uncomment to run it alongside `binventory`. Clients
-  # authenticate with a workspace-bound bearer token created from the
-  # "MCP Access" page (or `POST /api/mcp-credentials`) - not required for
-  # the stdio transport (`python -m app.mcp_server` with no MCP_TRANSPORT
-  # set), which stays a simple trusted local subprocess.
+  # Not needed for the common case: the `binventory` service above already
+  # serves the MCP streamable-http transport itself, at /mcp on the same
+  # port - authenticated the same way (a workspace-bound bearer token from
+  # the "MCP Access" page / `POST /api/mcp-credentials`), no extra service,
+  # port, or ingress route required. Uncomment this instead only if you
+  # want MCP traffic fully isolated in its own process (e.g. so a slow/
+  # abusive agent client can't affect the web API's latency) - it shares
+  # the database with the API service above (same DATA_DIR volume in
+  # SQLite mode, or the same DATABASE_URL in Postgres mode). Not needed
+  # either for the stdio transport (`python -m app.mcp_server` with no
+  # MCP_TRANSPORT set), which stays a simple trusted local subprocess.
   # binventory-mcp:
   #   build:
   #     context: .

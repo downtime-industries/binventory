@@ -23,6 +23,13 @@ UNLIMITED = EffectiveEntitlements(
 )
 
 
+class EntitlementLimitError(ValueError):
+    """Raised when an action would exceed a workspace's plan entitlements
+    (member cap, storage quota, MCP disabled). Same shape as AuthError/
+    LocationError/AttachmentError - raised by whichever service owns the
+    action being blocked, caught at the route layer as a 402."""
+
+
 async def get_entitlements(session: AsyncSession, workspace_id: int) -> Optional[Entitlements]:
     stmt = select(Entitlements).where(Entitlements.workspace_id == workspace_id)
     return (await session.execute(stmt)).scalar_one_or_none()

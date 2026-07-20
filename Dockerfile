@@ -35,6 +35,11 @@ COPY --from=frontend-builder /app/frontend/dist /app/static
 # Set environment variables
 ENV PYTHONPATH=/app
 ENV STATIC_FILES_DIR=/app/static
+# Without this, stdout is fully-buffered (not line-buffered) since it's
+# never attached to a TTY under Docker - uvicorn's access log then sits in
+# that buffer and never reaches `docker logs` until it fills or the process
+# exits, making live debugging of individual requests impossible.
+ENV PYTHONUNBUFFERED=1
 
 # Expose port
 EXPOSE 8000

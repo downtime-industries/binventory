@@ -8,6 +8,7 @@ from sqlalchemy.orm import selectinload
 
 from ..auth.password import hash_password, verify_password
 from ..models import Invitation, Membership, MembershipRole, User, Workspace
+from .entitlements import EntitlementLimitError, get_effective_entitlements
 
 INVITATION_EXPIRY = timedelta(days=7)
 
@@ -147,6 +148,26 @@ async def authenticate_user(session: AsyncSession, email: str, password: str) ->
 # sends it however they like.
 
 
+async def _count_members(session: AsyncSession, workspace_id: int) -> int:
+    stmt = select(func.count()).select_from(Membership).where(Membership.workspace_id == workspace_id)
+    return (await session.execute(stmt)).scalar_one()
+
+
+async def _check_member_limit(session: AsyncSession, workspace_id: int) -> None:
+    """Raised by both invite creation (so an owner never hands out a link
+    that can only 402) and invite acceptance (the actual authoritative
+    check - the only place that's safe against two pending invites being
+    accepted around the same time)."""
+    effective = await get_effective_entitlements(session, workspace_id)
+    if effective.max_members is None:
+        return
+    if await _count_members(session, workspace_id) >= effective.max_members:
+        raise EntitlementLimitError(
+            f"This workspace's plan allows up to {effective.max_members} members - "
+            "remove a member or upgrade to invite more."
+        )
+
+
 async def create_invitation(
     session: AsyncSession,
     workspace_id: int,
@@ -157,6 +178,8 @@ async def create_invitation(
     email = email.strip().lower()
     if not email or "@" not in email:
         raise AuthError("Enter a valid email address")
+
+    await _check_member_limit(session, workspace_id)
 
     invitation = Invitation(
         workspace_id=workspace_id,
@@ -197,6 +220,8 @@ async def accept_invitation_as_new_user(session: AsyncSession, token: str, passw
     if len(password) < 8:
         raise AuthError("Password must be at least 8 characters")
 
+    await _check_member_limit(session, invitation.workspace_id)
+
     user = User(username=invitation.email, email=invitation.email, password_hash=hash_password(password))
     session.add(user)
     await session.flush()
@@ -228,6 +253,8 @@ async def accept_invitation_as_current_user(session: AsyncSession, token: str, u
 
     if not invitation_is_valid(invitation):
         raise AuthError("This invitation is invalid or has expired")
+
+    await _check_member_limit(session, invitation.workspace_id)
 
     membership = Membership(user_id=user.id, workspace_id=invitation.workspace_id, role=invitation.role)
     session.add(membership)

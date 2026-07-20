@@ -17,6 +17,7 @@ from ..schemas import (
     MemberOut,
     Token,
 )
+from ..services.entitlements import EntitlementLimitError
 from ..services.workspaces import AuthError
 
 router = APIRouter()
@@ -63,6 +64,8 @@ async def create_invitation(
         )
     except AuthError as exc:
         raise HTTPException(status_code=400, detail=str(exc))
+    except EntitlementLimitError as exc:
+        raise HTTPException(status_code=402, detail=str(exc))
 
     return InviteOut(
         token=invitation.token,
@@ -115,6 +118,8 @@ async def accept_invitation(
             user = await services.workspaces.accept_invitation_as_new_user(session, token, data.password)
     except AuthError as exc:
         raise HTTPException(status_code=400, detail=str(exc))
+    except EntitlementLimitError as exc:
+        raise HTTPException(status_code=402, detail=str(exc))
 
     access_token = create_access_token(
         data={"sub": user.username}, expires_delta=timedelta(minutes=ACCESS_TOKEN_EXPIRE_MINUTES)

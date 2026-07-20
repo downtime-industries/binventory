@@ -122,10 +122,13 @@ two parts once you've attached any photos: the database, and wherever
 
 ## MCP Server
 
-Binventory can also be driven by an MCP-compatible agent harness (a custom
-harness, Claude Desktop, etc.) instead of - or alongside - the web UI. See
-the "MCP Server" section in [GENERATION.md](GENERATION.md#mcp-server) for
-the tool list and how to run it.
+Binventory can also be driven by an MCP-compatible agent harness (Claude
+Desktop, Claude.ai, Open WebUI, ChatGPT's connector support, a custom
+harness, etc.) instead of - or alongside - the web UI. The API server
+serves this itself at `https://<your-domain>/mcp` - authenticate with a
+workspace-bound token from the workspace's "MCP Access" page. See the
+"MCP Server" section in [GENERATION.md](GENERATION.md#mcp-server) for the
+tool list and details.
 
 ## Billing
 

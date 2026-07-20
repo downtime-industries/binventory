@@ -14,6 +14,7 @@ from sqlalchemy.ext.asyncio import async_sessionmaker
 
 from app import mcp_server
 from app.models import MCPCredentialScope
+from app.services import entitlements as entitlements_service
 from app.services import mcp_credentials
 
 
@@ -93,6 +94,53 @@ async def test_two_credentials_resolve_to_their_own_workspace(client, session, w
     resp_b = await client.get("/mcp", headers={"Authorization": f"Bearer {token_b}"})
     assert resp_a.json()["workspace_id"] == workspace_id
     assert resp_b.json()["workspace_id"] == other_workspace_id
+
+
+# --- Entitlement enforcement (Phase 8) ---
+
+
+async def test_mcp_disabled_workspace_402s_even_with_valid_credential(client, session, workspace_id):
+    _, token = await mcp_credentials.create_credential(
+        session, workspace_id, "agent", MCPCredentialScope.read_write
+    )
+    await entitlements_service.set_entitlements(
+        session, workspace_id, plan_name="free", max_members=None, mcp_enabled=False, storage_quota_bytes=None
+    )
+
+    resp = await client.get("/mcp", headers={"Authorization": f"Bearer {token}"})
+    assert resp.status_code == 402
+    # The downstream app never ran - no echoed auth context in the body.
+    assert "workspace_id" not in resp.text
+
+
+async def test_mcp_enabled_workspace_still_authenticates(client, session, workspace_id):
+    _, token = await mcp_credentials.create_credential(
+        session, workspace_id, "agent", MCPCredentialScope.read_write
+    )
+    await entitlements_service.set_entitlements(
+        session, workspace_id, plan_name="team", max_members=None, mcp_enabled=True, storage_quota_bytes=None
+    )
+
+    resp = await client.get("/mcp", headers={"Authorization": f"Bearer {token}"})
+    assert resp.status_code == 200
+    assert resp.json() == {"workspace_id": workspace_id, "scope": "read_write"}
+
+
+async def test_two_credentials_different_mcp_entitlements_status(
+    client, session, workspace_id, other_workspace_id
+):
+    _, token_a = await mcp_credentials.create_credential(session, workspace_id, "a", MCPCredentialScope.read_write)
+    _, token_b = await mcp_credentials.create_credential(
+        session, other_workspace_id, "b", MCPCredentialScope.read_only
+    )
+    await entitlements_service.set_entitlements(
+        session, workspace_id, plan_name="free", max_members=None, mcp_enabled=False, storage_quota_bytes=None
+    )
+
+    resp_a = await client.get("/mcp", headers={"Authorization": f"Bearer {token_a}"})
+    resp_b = await client.get("/mcp", headers={"Authorization": f"Bearer {token_b}"})
+    assert resp_a.status_code == 402
+    assert resp_b.status_code == 200
 
 
 async def test_resolve_workspace_id_prefers_auth_context_over_env(session, workspace_id, monkeypatch):

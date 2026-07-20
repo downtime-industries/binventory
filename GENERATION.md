@@ -86,12 +86,36 @@ It talks directly to the same database as the FastAPI app (via
 `DATABASE_URL`/`DATA_DIR`) rather than going over HTTP, so it can run
 side-by-side with the API server or entirely standalone.
 
-Run it with:
+**The streamable-http transport is mounted directly into the main FastAPI
+app**, at `/mcp` (`backend/app/main.py`) - so for any remote MCP client
+(Open WebUI, ChatGPT's connector support, Claude.ai custom connectors,
+`mcp-remote`, etc.) the URL to give it is just
+`https://<your-domain>/mcp`, with the workspace's MCP credential as a
+`Bearer` token. No separate process, port, or ingress route to run - it
+rides whatever's already routing to the main app (e.g. the hosted
+deployment's Cloudflare Tunnel, which only forwards to that one
+container). The two things this required, both handled in `main.py`:
+combining the mounted MCP app's lifespan (`mcp.session_manager.run()`)
+into the main app's `lifespan` (Starlette doesn't start a mounted
+sub-app's lifespan on its own - skip this and every MCP request 500s with
+"Task group is not initialized"), and setting
+`TransportSecuritySettings.allowed_hosts` from `FRONTEND_URL` (MCP's
+DNS-rebinding protection is on by default and 421s any Host header not on
+that list).
+
+Run `mcp_server.py` as its own process only if you specifically want:
 ```
 cd backend
 python -m app.mcp_server                                  # stdio transport (default) - for a harness that spawns it as a subprocess
-MCP_TRANSPORT=streamable-http MCP_PORT=8765 python -m app.mcp_server   # HTTP transport - for a remote harness
+MCP_TRANSPORT=streamable-http MCP_PORT=8765 python -m app.mcp_server   # HTTP transport, fully isolated from the API process
 ```
+- **stdio** - a trusted local subprocess a harness spawns directly; this
+  isn't available any other way, since it's inherently not a network
+  transport.
+- **A fully separate HTTP process** - e.g. to isolate MCP traffic from the
+  web API's own latency/resource budget. `docker-compose.yml` has a
+  commented-out `binventory-mcp` service for this. Not needed for the
+  common case above.
 
 **Workspace access, per transport** (Phase 5 of the hosted-product roadmap):
 - **stdio** (the self-hosted default) is a single trusted local subprocess -

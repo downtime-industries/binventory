@@ -27,8 +27,17 @@ config.set_main_option("sqlalchemy.url", DATABASE_URL)
 
 # Interpret the config file for Python logging.
 # This line sets up loggers basically.
+#
+# disable_existing_loggers=False matters here: migrations run in-process at
+# every app startup (app/database/session.py's _run_alembic_upgrade(), off
+# the main FastAPI lifespan), not just via the standalone `alembic` CLI.
+# fileConfig()'s default (True) silently disables every already-configured
+# logger not listed in alembic.ini's [loggers] section - which includes
+# uvicorn's, set up moments earlier at server startup. That killed uvicorn's
+# access log (and even its "Application startup complete" line) for every
+# request the app has ever served, in-process, without raising anything.
 if config.config_file_name is not None:
-    fileConfig(config.config_file_name)
+    fileConfig(config.config_file_name, disable_existing_loggers=False)
 
 target_metadata = Base.metadata
 

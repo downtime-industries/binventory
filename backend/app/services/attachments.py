@@ -1,7 +1,7 @@
 import secrets
 from typing import Optional
 
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from .. import imaging
@@ -9,6 +9,7 @@ from ..core.config import MAX_ATTACHMENT_SIZE_BYTES
 from ..models import Attachment
 from ..schemas import AttachmentOut
 from ..storage import get_storage_backend
+from .entitlements import EntitlementLimitError, get_effective_entitlements
 
 _EXTENSION_BY_CONTENT_TYPE = {
     "image/jpeg": ".jpg",
@@ -24,6 +25,11 @@ class AttachmentError(ValueError):
 def _new_storage_key(workspace_id: int, content_type: str) -> str:
     ext = _EXTENSION_BY_CONTENT_TYPE.get(content_type, "")
     return f"workspaces/{workspace_id}/attachments/{secrets.token_hex(16)}{ext}"
+
+
+async def _total_storage_bytes(session: AsyncSession, workspace_id: int) -> int:
+    stmt = select(func.coalesce(func.sum(Attachment.size_bytes), 0)).where(Attachment.workspace_id == workspace_id)
+    return (await session.execute(stmt)).scalar_one()
 
 
 def to_attachment_out(attachment: Attachment) -> AttachmentOut:
@@ -56,6 +62,15 @@ async def create_attachment(
         processed = imaging.process_upload(data, content_type)
     except imaging.InvalidImageError as exc:
         raise AttachmentError(str(exc)) from exc
+
+    effective = await get_effective_entitlements(session, workspace_id)
+    if effective.storage_quota_bytes is not None:
+        new_size = len(processed.display_bytes)
+        current_total = await _total_storage_bytes(session, workspace_id)
+        if current_total + new_size > effective.storage_quota_bytes:
+            raise EntitlementLimitError(
+                "This upload would exceed the workspace's storage quota for its current plan."
+            )
 
     storage_key = _new_storage_key(workspace_id, processed.content_type)
     thumbnail_storage_key = _new_storage_key(workspace_id, processed.content_type)

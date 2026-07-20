@@ -6,6 +6,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from ..auth.mcp_tokens import display_prefix, generate_mcp_token, hash_mcp_token
 from ..models import MCPCredential, MCPCredentialScope
+from .entitlements import EntitlementLimitError, get_effective_entitlements
 
 
 async def create_credential(
@@ -13,6 +14,10 @@ async def create_credential(
 ) -> tuple[MCPCredential, str]:
     """Returns (credential, raw_token) - the raw token is only ever
     available here, at creation time; only its hash is persisted."""
+    effective = await get_effective_entitlements(session, workspace_id)
+    if not effective.mcp_enabled:
+        raise EntitlementLimitError("MCP access isn't included in this workspace's current plan.")
+
     token = generate_mcp_token()
     credential = MCPCredential(
         workspace_id=workspace_id,

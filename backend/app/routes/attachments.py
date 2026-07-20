@@ -9,6 +9,7 @@ from ..auth.workspace import get_current_workspace
 from ..database import get_session
 from ..schemas import AttachmentOut
 from ..services.attachments import AttachmentError
+from ..services.entitlements import EntitlementLimitError
 
 router = APIRouter()
 
@@ -35,6 +36,8 @@ async def upload_item_attachment(
         )
     except AttachmentError as exc:
         raise HTTPException(status_code=400, detail=str(exc))
+    except EntitlementLimitError as exc:
+        raise HTTPException(status_code=402, detail=str(exc))
     return services.attachments.to_attachment_out(attachment)
 
 
@@ -56,6 +59,8 @@ async def upload_location_attachment(
         )
     except AttachmentError as exc:
         raise HTTPException(status_code=400, detail=str(exc))
+    except EntitlementLimitError as exc:
+        raise HTTPException(status_code=402, detail=str(exc))
     return services.attachments.to_attachment_out(attachment)
 
 

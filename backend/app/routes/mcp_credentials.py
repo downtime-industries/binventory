@@ -5,6 +5,7 @@ from .. import services
 from ..auth.workspace import require_owner
 from ..database import get_session
 from ..schemas import MCPCredentialCreate, MCPCredentialCreated, MCPCredentialOut
+from ..services.entitlements import EntitlementLimitError
 
 router = APIRouter()
 
@@ -15,9 +16,12 @@ async def create_mcp_credential(
     session: AsyncSession = Depends(get_session),
     workspace_id: int = Depends(require_owner),
 ):
-    credential, token = await services.mcp_credentials.create_credential(
-        session, workspace_id, data.name, data.scope
-    )
+    try:
+        credential, token = await services.mcp_credentials.create_credential(
+            session, workspace_id, data.name, data.scope
+        )
+    except EntitlementLimitError as exc:
+        raise HTTPException(status_code=402, detail=str(exc))
     return MCPCredentialCreated(
         id=credential.id,
         name=credential.name,

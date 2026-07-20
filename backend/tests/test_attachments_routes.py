@@ -9,6 +9,7 @@ from httpx import ASGITransport, AsyncClient
 from app.auth.oauth import get_current_user
 from app.database import get_session
 from app.main import app
+from app.services import entitlements as entitlements_service
 from tests.image_helpers import make_jpeg
 
 
@@ -75,6 +76,19 @@ async def test_upload_to_nonexistent_item_404s(client, workspace_id):
         files={"file": ("photo.jpg", make_jpeg(), "image/jpeg")},
     )
     assert resp.status_code == 404
+
+
+async def test_upload_rejected_with_402_when_storage_quota_exceeded(client, session, workspace_id):
+    item_id = await _create_item(client)
+    await entitlements_service.set_entitlements(
+        session, workspace_id, plan_name="solo", max_members=None, mcp_enabled=True, storage_quota_bytes=10
+    )
+
+    resp = await client.post(
+        f"/api/items/{item_id}/attachments",
+        files={"file": ("photo.jpg", make_jpeg(), "image/jpeg")},
+    )
+    assert resp.status_code == 402
 
 
 async def test_upload_location_attachment(client, workspace_id):
