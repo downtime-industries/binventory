@@ -62,8 +62,12 @@ const ItemForm = ({ initialData, onSubmit, onCancel }: ItemFormProps) => {
   };
   const { data: existingTags = [] } = useTags();
   const { data: areas = [] } = useAreas();
-  const { data: containers = [] } = useContainers();
-  const { data: bins = [] } = useBins();
+  const selectedArea = areas.find((a) => a.name === formData.area);
+  // -1 is not a real location id, so until an area is picked this scopes
+  // the query to zero results instead of falling back to "all containers".
+  const { data: containers = [] } = useContainers({ area_id: selectedArea?.id ?? -1 });
+  const selectedContainer = containers.find((c) => c.name === formData.container);
+  const { data: bins = [] } = useBins({ container_id: selectedContainer?.id ?? -1 });
   const existingTagNames = existingTags.map((t) => t.name);
 
   const validateForm = () => {
@@ -182,7 +186,7 @@ const ItemForm = ({ initialData, onSubmit, onCancel }: ItemFormProps) => {
           label="Area"
           value={formData.area}
           onChange={handleChange}
-          onSelect={(value) => setFormData(prev => ({ ...prev, area: value }))}
+          onSelect={(value) => setFormData(prev => ({ ...prev, area: value, container: '', bin: '' }))}
           suggestions={areas.map(a => typeof a === 'object' && a !== null ? a.name : a)}
           placeholder="Select or enter area"
           nextFieldId="container"
@@ -194,7 +198,7 @@ const ItemForm = ({ initialData, onSubmit, onCancel }: ItemFormProps) => {
           label="Container"
           value={formData.container}
           onChange={handleChange}
-          onSelect={(value) => setFormData(prev => ({ ...prev, container: value }))}
+          onSelect={(value) => setFormData(prev => ({ ...prev, container: value, bin: '' }))}
           suggestions={containers.map(c => typeof c === 'object' && c !== null ? c.name : c)}
           placeholder="Select or enter container"
           nextFieldId="bin"

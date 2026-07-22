@@ -19,6 +19,15 @@
 
 services:
   binventory:
+    # A frontend build-time arg, not a runtime env var - shows the "Billing"
+    # nav link and points it at the marketing/control-plane site. Baked into
+    # the compiled JS at `docker compose build`, so it's easy to lose
+    # silently on a rebuild if it's ever set by hand instead of here (it
+    # was, once, and a later rebuild dropped it with no error - this is the
+    # fix for that).
+    build:
+      args:
+        VITE_MARKETING_URL: ${VITE_MARKETING_URL:?}
     environment:
       - DATABASE_URL=postgresql+asyncpg://binventory:${POSTGRES_PASSWORD:?}@postgres:5432/binventory
       # The base compose file hardcodes http://localhost:8000, which is
