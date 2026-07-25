@@ -50,6 +50,17 @@ async def get_current_workspace(
     return x_workspace_id
 
 
+async def get_current_user_id(
+    username: str = Depends(get_current_user),
+    session: AsyncSession = Depends(get_session),
+) -> int:
+    """The authenticated caller's user id - for callers that need to
+    attribute data to a specific user (not just a workspace), like
+    recording who most recently used a location."""
+    user = await services.workspaces.get_or_create_user(session, username)
+    return user.id
+
+
 async def require_owner(
     workspace_id: int = Depends(get_current_workspace),
     username: str = Depends(get_current_user),

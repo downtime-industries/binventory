@@ -5,6 +5,7 @@ import { useTags } from '../../hooks/useTags';
 import { useAreas } from '../../hooks/useAreas';
 import { useContainers } from '../../hooks/useContainers';
 import { useBins } from '../../hooks/useBins';
+import { useRecentLocations } from '../../hooks/useRecentLocations';
 import AutocompleteInput from '../common/AutocompleteInput';
 import AuthenticatedImage from '../common/AuthenticatedImage';
 import { attachmentsAPI } from '../../api/api';
@@ -69,6 +70,37 @@ const ItemForm = ({ initialData, onSubmit, onCancel }: ItemFormProps) => {
   const selectedContainer = containers.find((c) => c.name === formData.container);
   const { data: bins = [] } = useBins({ container_id: selectedContainer?.id ?? -1 });
   const existingTagNames = existingTags.map((t) => t.name);
+
+  // Recent locations only make sense while creating - an edit already has
+  // its own area/container/bin filled in from the item being edited.
+  const { data: recentLocations = [] } = useRecentLocations(!isEditing);
+
+  const dedupeOrdered = (values: (string | undefined)[]) => {
+    const seen = new Set<string>();
+    const result: string[] = [];
+    for (const value of values) {
+      if (value && !seen.has(value)) {
+        seen.add(value);
+        result.push(value);
+      }
+    }
+    return result;
+  };
+
+  // Recently used names come first (most recent first), then the rest of
+  // the normal alphabetical list with those names filtered out.
+  const withRecentFirst = (recent: string[], rest: string[]) => [
+    ...recent,
+    ...rest.filter((name) => !recent.includes(name)),
+  ];
+
+  const recentAreaNames = dedupeOrdered(recentLocations.map((l) => l.area?.name));
+  const recentContainerNames = dedupeOrdered(recentLocations.map((l) => l.container?.name));
+  const recentBinNames = dedupeOrdered(recentLocations.map((l) => l.bin?.name));
+
+  const areaSuggestions = withRecentFirst(recentAreaNames, areas.map((a) => a.name));
+  const containerSuggestions = withRecentFirst(recentContainerNames, containers.map((c) => c.name));
+  const binSuggestions = withRecentFirst(recentBinNames, bins.map((b) => b.name));
 
   const validateForm = () => {
     const newErrors: Record<string, string> = {};
@@ -187,7 +219,7 @@ const ItemForm = ({ initialData, onSubmit, onCancel }: ItemFormProps) => {
           value={formData.area}
           onChange={handleChange}
           onSelect={(value) => setFormData(prev => ({ ...prev, area: value, container: '', bin: '' }))}
-          suggestions={areas.map(a => typeof a === 'object' && a !== null ? a.name : a)}
+          suggestions={areaSuggestions}
           placeholder="Select or enter area"
           nextFieldId="container"
         />
@@ -199,7 +231,7 @@ const ItemForm = ({ initialData, onSubmit, onCancel }: ItemFormProps) => {
           value={formData.container}
           onChange={handleChange}
           onSelect={(value) => setFormData(prev => ({ ...prev, container: value, bin: '' }))}
-          suggestions={containers.map(c => typeof c === 'object' && c !== null ? c.name : c)}
+          suggestions={containerSuggestions}
           placeholder="Select or enter container"
           nextFieldId="bin"
         />
@@ -211,7 +243,7 @@ const ItemForm = ({ initialData, onSubmit, onCancel }: ItemFormProps) => {
           value={formData.bin}
           onChange={handleChange}
           onSelect={(value) => setFormData(prev => ({ ...prev, bin: value }))}
-          suggestions={bins.map(b => typeof b === 'object' && b !== null ? b.name : b)}
+          suggestions={binSuggestions}
           placeholder="Select or enter bin"
           nextFieldId="quantity"
         />

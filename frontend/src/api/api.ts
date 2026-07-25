@@ -6,6 +6,7 @@ import type {
   InviteOut,
   Item,
   ItemInput,
+  LocationBreadcrumb,
   LocationDetail,
   LocationSummary,
   LocationType,
@@ -149,6 +150,11 @@ export const itemsAPI = {
     const response = await api.get('/search/autocomplete', {
       params: { q: query },
     });
+    return response.data;
+  },
+
+  getRecentLocations: async (): Promise<LocationBreadcrumb[]> => {
+    const response = await api.get('/items/recent-locations');
     return response.data;
   },
 };

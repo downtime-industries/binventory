@@ -23,6 +23,7 @@ export const useCreateItem = () => {
   return useMutation((data: ItemInput) => itemsAPI.createItem(data), {
     onSuccess: () => {
       queryClient.invalidateQueries('items');
+      queryClient.invalidateQueries('recent-locations');
     },
   });
 };

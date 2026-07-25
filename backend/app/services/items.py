@@ -8,7 +8,13 @@ from sqlalchemy.orm import selectinload
 from ..models import Item, Location, LocationType, Tag, item_tags
 from ..schemas import ItemCreate, ItemOut, ItemUpdate, TagRef
 from .attachments import list_attachments_for_item, to_attachment_out
-from .locations import get_breadcrumb, get_descendant_ids, list_locations, resolve_location_chain
+from .locations import (
+    get_breadcrumb,
+    get_descendant_ids,
+    list_locations,
+    record_recent_location,
+    resolve_location_chain,
+)
 from .tags import get_or_create_tag, get_tag_by_name
 
 
@@ -159,7 +165,9 @@ async def get_item(session: AsyncSession, workspace_id: int, item_id: int) -> Op
     return await to_item_out(session, item)
 
 
-async def create_item(session: AsyncSession, workspace_id: int, data: ItemCreate) -> ItemOut:
+async def create_item(
+    session: AsyncSession, workspace_id: int, data: ItemCreate, user_id: Optional[int] = None
+) -> ItemOut:
     location = await resolve_location_chain(session, workspace_id, data.area, data.container, data.bin)
 
     tags = []
@@ -180,6 +188,13 @@ async def create_item(session: AsyncSession, workspace_id: int, data: ItemCreate
         tags=tags,
     )
     session.add(item)
+
+    # user_id is only known for the authenticated web form flow (see the
+    # /items route) - callers like the MCP server that create items without
+    # a specific attributable user simply skip recent-location tracking.
+    if location is not None and user_id is not None:
+        await record_recent_location(session, user_id, workspace_id, location.id)
+
     await session.commit()
 
     return await to_item_out(session, item)

@@ -1,14 +1,16 @@
+from datetime import datetime
 from typing import Optional
 
 from sqlalchemy import bindparam, delete, select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
-from ..models import ALLOWED_PARENT_TYPES, Item, Location, LocationType
+from ..models import ALLOWED_PARENT_TYPES, Item, Location, LocationType, RecentItemLocation
 from ..schemas import LocationBreadcrumb, LocationDetail, LocationRef, LocationSummary
 from .attachments import list_attachments_for_location, to_attachment_out
 
 CHILD_PREVIEW_LIMIT = 6
+RECENT_LOCATIONS_LIMIT = 5
 
 # Every recursive CTE re-checks workspace_id at each step (not just on the
 # starting root) - defense in depth so a cross-workspace parent link could
@@ -140,6 +142,55 @@ async def get_breadcrumb(session: AsyncSession, location: Optional[Location]) ->
         ref = LocationRef.model_validate(node)
         setattr(breadcrumb, node.type.value, ref)
     return breadcrumb
+
+
+async def record_recent_location(
+    session: AsyncSession, user_id: int, workspace_id: int, location_id: int
+) -> None:
+    """Upsert this user's use of `location_id` just now, for the New Item
+    form's recent-suggestions list. One row per (user, workspace, location)
+    - reusing a location bumps its timestamp instead of adding a new row,
+    so callers never need to prune history to keep "5 most recent" cheap.
+    """
+    stmt = select(RecentItemLocation).where(
+        RecentItemLocation.user_id == user_id,
+        RecentItemLocation.workspace_id == workspace_id,
+        RecentItemLocation.location_id == location_id,
+    )
+    existing = (await session.execute(stmt)).scalar_one_or_none()
+    if existing:
+        existing.last_used_at = datetime.utcnow()
+    else:
+        session.add(
+            RecentItemLocation(
+                user_id=user_id,
+                workspace_id=workspace_id,
+                location_id=location_id,
+                last_used_at=datetime.utcnow(),
+            )
+        )
+
+
+async def list_recent_locations(
+    session: AsyncSession, user_id: int, workspace_id: int
+) -> list[LocationBreadcrumb]:
+    stmt = (
+        select(RecentItemLocation)
+        .where(RecentItemLocation.user_id == user_id, RecentItemLocation.workspace_id == workspace_id)
+        .order_by(RecentItemLocation.last_used_at.desc())
+        .limit(RECENT_LOCATIONS_LIMIT)
+    )
+    recents = (await session.execute(stmt)).scalars().all()
+
+    breadcrumbs = []
+    for recent in recents:
+        location = await get_location(session, workspace_id, recent.location_id)
+        # A location deleted after being recorded here cascades the delete
+        # to this row too (FK ondelete=CASCADE) - the None check is just
+        # defense against a stale read racing that delete, not the normal path.
+        if location is not None:
+            breadcrumbs.append(await get_breadcrumb(session, location))
+    return breadcrumbs
 
 
 def _validate_parent_type(type: LocationType, parent: Optional[Location]) -> None:

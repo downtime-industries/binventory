@@ -4,9 +4,9 @@ from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from .. import services
-from ..auth.workspace import get_current_workspace
+from ..auth.workspace import get_current_user_id, get_current_workspace
 from ..database import get_session
-from ..schemas import ItemCreate, ItemOut, ItemUpdate, SearchResult
+from ..schemas import ItemCreate, ItemOut, ItemUpdate, LocationBreadcrumb, SearchResult
 
 router = APIRouter()
 
@@ -32,8 +32,18 @@ async def create_item(
     item: ItemCreate,
     session: AsyncSession = Depends(get_session),
     workspace_id: int = Depends(get_current_workspace),
+    user_id: int = Depends(get_current_user_id),
 ):
-    return await services.items.create_item(session, workspace_id, item)
+    return await services.items.create_item(session, workspace_id, item, user_id=user_id)
+
+
+@router.get("/items/recent-locations", response_model=list[LocationBreadcrumb])
+async def get_recent_locations(
+    session: AsyncSession = Depends(get_session),
+    workspace_id: int = Depends(get_current_workspace),
+    user_id: int = Depends(get_current_user_id),
+):
+    return await services.locations.list_recent_locations(session, user_id, workspace_id)
 
 
 @router.get("/items/{item_id}", response_model=ItemOut)
