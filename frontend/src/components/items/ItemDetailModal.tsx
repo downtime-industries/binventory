@@ -1,12 +1,13 @@
 import { useState, useEffect } from 'react';
 import { useNavigate, useLocation } from 'react-router-dom';
-import { XMarkIcon as XIcon, PencilIcon, TrashIcon, PlusIcon } from '@heroicons/react/24/outline';
+import { XMarkIcon as XIcon, PencilIcon, TrashIcon, PlusIcon, ArchiveBoxArrowDownIcon } from '@heroicons/react/24/outline';
 import { Dialog } from '@headlessui/react';
-import { useItem, useDeleteItem } from '../../hooks/useItems';
+import { useItem, useDeleteItem, useCheckOutItem } from '../../hooks/useItems';
 import LocationPill from '../common/LocationPill';
 import TagBadge from '../common/TagBadge';
 import AuthenticatedImage from '../common/AuthenticatedImage';
 import ItemForm from './ItemForm';
+import CheckInPanel from './CheckInPanel';
 
 const ItemDetailModal = () => {
   const [isOpen, setIsOpen] = useState(false);
@@ -18,6 +19,7 @@ const ItemDetailModal = () => {
   
   const { data: item, isLoading, isError, error } = useItem(itemId || 0);
   const deleteMutation = useDeleteItem();
+  const checkOutMutation = useCheckOutItem();
 
   // Parse the item ID from the URL query parameters
   useEffect(() => {
@@ -52,6 +54,18 @@ const ItemDetailModal = () => {
       navigate(`${pathWithoutSearch}?${newSearch}`);
     } else {
       navigate(pathWithoutSearch);
+    }
+  };
+
+  // Handle checking the item out
+  const handleCheckOut = async () => {
+    if (!itemId) return;
+
+    try {
+      await checkOutMutation.mutateAsync(itemId);
+    } catch (err) {
+      console.error('Failed to check out item:', err);
+      alert('Failed to check out item. Please try again.');
     }
   };
 
@@ -137,12 +151,18 @@ const ItemDetailModal = () => {
               </div>
               
               <div className="p-4">
-                {/* Location Pills */}
-                <div className="flex flex-wrap gap-2 mb-4">
-                  {item.location?.area && <LocationPill location={item.location.area} />}
-                  {item.location?.container && <LocationPill location={item.location.container} />}
-                  {item.location?.bin && <LocationPill location={item.location.bin} />}
-                </div>
+                {/* Location, or the check-in panel if the item is checked out */}
+                {item.checked_out_at ? (
+                  <div className="mb-4">
+                    <CheckInPanel item={item} />
+                  </div>
+                ) : (
+                  <div className="flex flex-wrap gap-2 mb-4">
+                    {item.location?.area && <LocationPill location={item.location.area} />}
+                    {item.location?.container && <LocationPill location={item.location.container} />}
+                    {item.location?.bin && <LocationPill location={item.location.bin} />}
+                  </div>
+                )}
 
                 {/* Photos */}
                 {item.attachments && item.attachments.length > 0 && (
@@ -239,6 +259,17 @@ const ItemDetailModal = () => {
               
               {/* Action Buttons */}
               <div className="flex justify-end gap-3 p-4 border-t dark:border-gray-700">
+                {!item.checked_out_at && (
+                  <button
+                    onClick={handleCheckOut}
+                    disabled={checkOutMutation.isLoading}
+                    className="flex items-center btn btn-secondary"
+                  >
+                    <ArchiveBoxArrowDownIcon className="h-5 w-5 mr-1" />
+                    {checkOutMutation.isLoading ? 'Checking out...' : 'Check Out'}
+                  </button>
+                )}
+
                 <button
                   onClick={() => setIsEditing(true)}
                   className="flex items-center btn btn-secondary"
@@ -246,7 +277,7 @@ const ItemDetailModal = () => {
                   <PencilIcon className="h-5 w-5 mr-1" />
                   Edit
                 </button>
-                
+
                 <button
                   onClick={handleDelete}
                   className="flex items-center btn btn-danger"

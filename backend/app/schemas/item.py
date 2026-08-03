@@ -7,7 +7,7 @@ from .attachment import AttachmentOut
 from .location import LocationBreadcrumb
 from .tag import TagRef
 
-__all__ = ["ItemCreate", "ItemUpdate", "ItemOut", "SearchResult"]
+__all__ = ["ItemCreate", "ItemUpdate", "ItemOut", "SearchResult", "ItemCheckIn"]
 
 
 def _reject_non_http_scheme(value: Optional[str]) -> Optional[str]:
@@ -64,8 +64,23 @@ class ItemOut(BaseModel):
     location: Optional[LocationBreadcrumb] = None
     tags: List[TagRef] = []
     attachments: List[AttachmentOut] = []
+    checked_out_at: Optional[datetime] = None
+    # The area/container/bin the item was pulled from when checked out -
+    # None whenever the item isn't currently checked out. check_in_item
+    # defaults to this when the caller doesn't specify a destination.
+    checked_out_from: Optional[LocationBreadcrumb] = None
 
     model_config = ConfigDict(from_attributes=True)
+
+
+class ItemCheckIn(BaseModel):
+    # All optional and independently overridable, same as ItemUpdate's
+    # area/container/bin - any level left unset falls back to wherever the
+    # item was checked out from, so an empty body just puts it back exactly
+    # where it came from.
+    area: Optional[str] = None
+    container: Optional[str] = None
+    bin: Optional[str] = None
 
 
 class SearchResult(BaseModel):

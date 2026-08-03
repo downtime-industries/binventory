@@ -61,6 +61,7 @@ from . import services
 from .database.session import AsyncSessionLocal, init_db
 from .models import MCPCredentialScope, Workspace
 from .schemas import ItemCreate, ItemUpdate, LocationType
+from .services.items import ItemError
 
 mcp = FastMCP(
     "Binventory",
@@ -68,7 +69,11 @@ mcp = FastMCP(
         "Tools for querying and managing a physical inventory of items stored "
         "in a hierarchy of areas, containers, and bins. Items can also carry "
         "free-form tags. Use list_locations/get_location to browse the "
-        "storage hierarchy, and search_inventory or list_items to find items."
+        "storage hierarchy, and search_inventory or list_items to find items. "
+        "Use check_out_item when someone takes an item to use it, "
+        "list_checked_out_items to see what's currently out, and "
+        "check_in_item to put an item back (defaults to wherever it was "
+        "checked out from)."
     ),
 )
 
@@ -143,6 +148,7 @@ class MCPTokenAuthMiddleware:
 
 def _item_to_dict(item) -> dict:
     location = item.location
+    checked_out_from = item.checked_out_from
     return {
         "id": item.id,
         "name": item.name,
@@ -156,6 +162,17 @@ def _item_to_dict(item) -> dict:
         "tags": [t.name for t in item.tags],
         "created_at": item.created_at.isoformat(),
         "updated_at": item.updated_at.isoformat(),
+        "checked_out": item.checked_out_at is not None,
+        "checked_out_at": item.checked_out_at.isoformat() if item.checked_out_at else None,
+        "checked_out_from_area": (
+            checked_out_from.area.name if checked_out_from and checked_out_from.area else None
+        ),
+        "checked_out_from_container": (
+            checked_out_from.container.name if checked_out_from and checked_out_from.container else None
+        ),
+        "checked_out_from_bin": (
+            checked_out_from.bin.name if checked_out_from and checked_out_from.bin else None
+        ),
     }
 
 
@@ -323,6 +340,63 @@ async def delete_item(item_id: int) -> dict:
         if not deleted:
             raise ValueError(f"Item {item_id} not found")
         return {"deleted": True, "item_id": item_id}
+
+
+@mcp.tool()
+async def check_out_item(item_id: int) -> dict:
+    """Check out an item - unassigns it from its bin because it's being
+    taken to use, while remembering exactly which area/container/bin it
+    came from. Use list_checked_out_items to see everything currently
+    checked out, and check_in_item to put an item back."""
+    _require_write_access()
+    async with AsyncSessionLocal() as session:
+        workspace_id = await _resolve_workspace_id(session)
+        try:
+            item = await services.items.check_out_item(session, workspace_id, item_id)
+        except ItemError as exc:
+            raise ValueError(str(exc))
+        if item is None:
+            raise ValueError(f"Item {item_id} not found")
+        return _item_to_dict(item)
+
+
+@mcp.tool()
+async def check_in_item(
+    item_id: int,
+    area: Optional[str] = None,
+    container: Optional[str] = None,
+    bin: Optional[str] = None,
+) -> dict:
+    """Check a checked-out item back in, returning it to storage.
+
+    Omit area/container/bin entirely to put it back exactly where it was
+    checked out from - the sensible default when someone just wants to
+    return something. Pass any of them to send it somewhere else instead;
+    e.g. bin="Bin 5" alone keeps the same area/container it came from but
+    moves it to a different bin within that container.
+    """
+    _require_write_access()
+    async with AsyncSessionLocal() as session:
+        workspace_id = await _resolve_workspace_id(session)
+        try:
+            item = await services.items.check_in_item(
+                session, workspace_id, item_id, area=area, container=container, bin=bin
+            )
+        except ItemError as exc:
+            raise ValueError(str(exc))
+        if item is None:
+            raise ValueError(f"Item {item_id} not found")
+        return _item_to_dict(item)
+
+
+@mcp.tool()
+async def list_checked_out_items() -> list[dict]:
+    """List every item that's currently checked out (in use, not in any
+    bin), along with the area/container/bin it should be returned to."""
+    async with AsyncSessionLocal() as session:
+        workspace_id = await _resolve_workspace_id(session)
+        items = await services.items.list_checked_out_items(session, workspace_id)
+        return [_item_to_dict(i) for i in items]
 
 
 @mcp.tool()

@@ -54,4 +54,6 @@ class Location(Base):
     children: Mapped[list["Location"]] = relationship(
         back_populates="parent", cascade="all, delete-orphan"
     )
-    items: Mapped[list["Item"]] = relationship(back_populates="location")  # noqa: F821
+    items: Mapped[list["Item"]] = relationship(  # noqa: F821
+        foreign_keys="[Item.location_id]", back_populates="location"
+    )

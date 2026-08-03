@@ -48,11 +48,22 @@ const ItemCard = ({ item, onClick }: ItemCardProps) => {
           </p>
         )}
 
-        <div className="flex flex-wrap gap-2 mt-3">
-          {item.location?.area && <LocationPill location={item.location.area} />}
-          {item.location?.container && <LocationPill location={item.location.container} />}
-          {item.location?.bin && <LocationPill location={item.location.bin} />}
-        </div>
+        {item.checked_out_at ? (
+          <div className="flex flex-wrap items-center gap-2 mt-3 card-clickable-area">
+            <span className="pill bg-orange-100 text-orange-800 dark:bg-orange-900 dark:text-orange-200">
+              Checked out
+            </span>
+            {item.checked_out_from?.area && <LocationPill location={item.checked_out_from.area} />}
+            {item.checked_out_from?.container && <LocationPill location={item.checked_out_from.container} />}
+            {item.checked_out_from?.bin && <LocationPill location={item.checked_out_from.bin} />}
+          </div>
+        ) : (
+          <div className="flex flex-wrap gap-2 mt-3">
+            {item.location?.area && <LocationPill location={item.location.area} />}
+            {item.location?.container && <LocationPill location={item.location.container} />}
+            {item.location?.bin && <LocationPill location={item.location.bin} />}
+          </div>
+        )}
 
         {item.tags && item.tags.length > 0 && (
           <div className="mt-3 flex flex-wrap gap-1">

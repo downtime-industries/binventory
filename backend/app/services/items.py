@@ -1,3 +1,4 @@
+from datetime import datetime
 from typing import Optional
 
 from sqlalchemy import func, select, text
@@ -18,10 +19,18 @@ from .locations import (
 from .tags import get_or_create_tag, get_tag_by_name
 
 
+class ItemError(ValueError):
+    pass
+
+
 def _item_query(workspace_id: int):
     return (
         select(Item)
-        .options(selectinload(Item.location), selectinload(Item.tags))
+        .options(
+            selectinload(Item.location),
+            selectinload(Item.checked_out_from_location),
+            selectinload(Item.tags),
+        )
         .where(Item.workspace_id == workspace_id)
     )
 
@@ -33,6 +42,7 @@ async def _fetch_item(session: AsyncSession, workspace_id: int, item_id: int) ->
 
 async def to_item_out(session: AsyncSession, item: Item) -> ItemOut:
     breadcrumb = await get_breadcrumb(session, item.location)
+    checked_out_from = await get_breadcrumb(session, item.checked_out_from_location)
     attachments = await list_attachments_for_item(session, item.workspace_id, item.id)
     return ItemOut(
         id=item.id,
@@ -46,6 +56,8 @@ async def to_item_out(session: AsyncSession, item: Item) -> ItemOut:
         location=breadcrumb,
         tags=[TagRef.model_validate(t) for t in item.tags],
         attachments=[to_attachment_out(a) for a in attachments],
+        checked_out_at=item.checked_out_at,
+        checked_out_from=checked_out_from,
     )
 
 
@@ -200,6 +212,14 @@ async def create_item(
     return await to_item_out(session, item)
 
 
+def _override_name(new_value: Optional[str], current_ref) -> Optional[str]:
+    """Any explicitly-passed value wins; otherwise fall back to whatever
+    that level already was. Shared by update_item and check_in_item, whose
+    area/container/bin args have identical "unset = leave as-is" semantics."""
+    value = new_value if new_value is not None else (current_ref.name if current_ref else None)
+    return value or None
+
+
 async def update_item(
     session: AsyncSession, workspace_id: int, item_id: int, data: ItemUpdate
 ) -> Optional[ItemOut]:
@@ -219,15 +239,15 @@ async def update_item(
         item.url = data.url
 
     if data.area is not None or data.container is not None or data.bin is not None:
-        current = await get_breadcrumb(session, item.location)
+        # A checked-out item has no current location - fall back to where it
+        # was checked out from instead, so e.g. passing just bin="Bin 5" to
+        # edit a checked-out item's destination keeps its recorded
+        # area/container rather than dropping them.
+        current = await get_breadcrumb(session, item.location or item.checked_out_from_location)
 
-        def _name(new_value: Optional[str], current_ref) -> Optional[str]:
-            value = new_value if new_value is not None else (current_ref.name if current_ref else None)
-            return value or None
-
-        area_name = _name(data.area, current.area if current else None)
-        container_name = _name(data.container, current.container if current else None)
-        bin_name = _name(data.bin, current.bin if current else None)
+        area_name = _override_name(data.area, current.area if current else None)
+        container_name = _override_name(data.container, current.container if current else None)
+        bin_name = _override_name(data.bin, current.bin if current else None)
 
         new_location = await resolve_location_chain(session, workspace_id, area_name, container_name, bin_name)
         # Assigning the relationship (not just location_id) keeps the
@@ -235,6 +255,10 @@ async def update_item(
         # call below - setting only the FK would leave it pointing at the
         # stale, previously-loaded Location object.
         item.location = new_location
+        # Explicitly (re)assigning a location is itself a check-in - an
+        # item can't simultaneously have a real location and be "out".
+        item.checked_out_from_location = None
+        item.checked_out_at = None
 
     if data.tags is not None:
         item.tags.clear()
@@ -249,6 +273,66 @@ async def update_item(
     await session.refresh(item, attribute_names=["updated_at"])
 
     return await to_item_out(session, item)
+
+
+async def check_out_item(session: AsyncSession, workspace_id: int, item_id: int) -> Optional[ItemOut]:
+    """Unassign an item from its bin because it's being taken to use,
+    remembering exactly where it came from (any level - area, container, or
+    bin) so check_in_item can put it back there by default."""
+    item = await _fetch_item(session, workspace_id, item_id)
+    if item is None:
+        return None
+    if item.checked_out_at is not None:
+        raise ItemError("Item is already checked out")
+
+    item.checked_out_from_location = item.location
+    item.location = None
+    item.checked_out_at = datetime.utcnow()
+
+    await session.commit()
+    await session.refresh(item, attribute_names=["updated_at"])
+
+    return await to_item_out(session, item)
+
+
+async def check_in_item(
+    session: AsyncSession,
+    workspace_id: int,
+    item_id: int,
+    area: Optional[str] = None,
+    container: Optional[str] = None,
+    bin: Optional[str] = None,
+) -> Optional[ItemOut]:
+    """Return a checked-out item to storage. area/container/bin each
+    independently default to the level it was checked out from, so an
+    all-omitted call puts it back exactly where it came from."""
+    item = await _fetch_item(session, workspace_id, item_id)
+    if item is None:
+        return None
+    if item.checked_out_at is None:
+        raise ItemError("Item is not checked out")
+
+    origin = await get_breadcrumb(session, item.checked_out_from_location)
+
+    area_name = _override_name(area, origin.area if origin else None)
+    container_name = _override_name(container, origin.container if origin else None)
+    bin_name = _override_name(bin, origin.bin if origin else None)
+
+    new_location = await resolve_location_chain(session, workspace_id, area_name, container_name, bin_name)
+    item.location = new_location
+    item.checked_out_from_location = None
+    item.checked_out_at = None
+
+    await session.commit()
+    await session.refresh(item, attribute_names=["updated_at"])
+
+    return await to_item_out(session, item)
+
+
+async def list_checked_out_items(session: AsyncSession, workspace_id: int) -> list[ItemOut]:
+    stmt = _item_query(workspace_id).where(Item.checked_out_at.isnot(None)).order_by(Item.checked_out_at.desc())
+    items = (await session.execute(stmt)).scalars().unique().all()
+    return [await to_item_out(session, item) for item in items]
 
 
 async def delete_item(session: AsyncSession, workspace_id: int, item_id: int) -> bool:

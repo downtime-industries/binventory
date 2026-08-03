@@ -1,6 +1,6 @@
 import { useQuery, useMutation, useQueryClient } from 'react-query';
 import { itemsAPI, ItemsQuery } from '../api/api';
-import type { ItemInput } from '../types';
+import type { ItemCheckIn, ItemInput } from '../types';
 
 // Hook for fetching items with filtering and pagination
 export const useItems = (params: ItemsQuery = {}) => {
@@ -52,4 +52,39 @@ export const useDeleteItem = () => {
       queryClient.invalidateQueries('items');
     },
   });
+};
+
+// Hook for fetching every currently checked-out item
+export const useCheckedOutItems = () => {
+  return useQuery('checked-out-items', () => itemsAPI.getCheckedOutItems());
+};
+
+// Hook for checking an item out (unassigning it from its bin to use it)
+export const useCheckOutItem = () => {
+  const queryClient = useQueryClient();
+
+  return useMutation((id: number) => itemsAPI.checkOutItem(id), {
+    onSuccess: (_, id) => {
+      queryClient.invalidateQueries('items');
+      queryClient.invalidateQueries(['item', id]);
+      queryClient.invalidateQueries('checked-out-items');
+    },
+  });
+};
+
+// Hook for checking an item back in (returning it to storage)
+export const useCheckInItem = () => {
+  const queryClient = useQueryClient();
+
+  return useMutation(
+    ({ id, data }: { id: number; data?: ItemCheckIn }) => itemsAPI.checkInItem(id, data),
+    {
+      onSuccess: (_, variables) => {
+        queryClient.invalidateQueries('items');
+        queryClient.invalidateQueries(['item', variables.id]);
+        queryClient.invalidateQueries('checked-out-items');
+        queryClient.invalidateQueries('recent-locations');
+      },
+    }
+  );
 };

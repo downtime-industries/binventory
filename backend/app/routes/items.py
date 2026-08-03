@@ -6,7 +6,8 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from .. import services
 from ..auth.workspace import get_current_user_id, get_current_workspace
 from ..database import get_session
-from ..schemas import ItemCreate, ItemOut, ItemUpdate, LocationBreadcrumb, SearchResult
+from ..schemas import ItemCheckIn, ItemCreate, ItemOut, ItemUpdate, LocationBreadcrumb, SearchResult
+from ..services.items import ItemError
 
 router = APIRouter()
 
@@ -46,6 +47,14 @@ async def get_recent_locations(
     return await services.locations.list_recent_locations(session, user_id, workspace_id)
 
 
+@router.get("/items/checked-out", response_model=list[ItemOut])
+async def get_checked_out_items(
+    session: AsyncSession = Depends(get_session),
+    workspace_id: int = Depends(get_current_workspace),
+):
+    return await services.items.list_checked_out_items(session, workspace_id)
+
+
 @router.get("/items/{item_id}", response_model=ItemOut)
 async def get_item(
     item_id: int,
@@ -69,6 +78,39 @@ async def update_item(
     if updated is None:
         raise HTTPException(status_code=404, detail="Item not found")
     return updated
+
+
+@router.post("/items/{item_id}/check-out", response_model=ItemOut)
+async def check_out_item(
+    item_id: int,
+    session: AsyncSession = Depends(get_session),
+    workspace_id: int = Depends(get_current_workspace),
+):
+    try:
+        item = await services.items.check_out_item(session, workspace_id, item_id)
+    except ItemError as exc:
+        raise HTTPException(status_code=400, detail=str(exc))
+    if item is None:
+        raise HTTPException(status_code=404, detail="Item not found")
+    return item
+
+
+@router.post("/items/{item_id}/check-in", response_model=ItemOut)
+async def check_in_item(
+    item_id: int,
+    data: ItemCheckIn,
+    session: AsyncSession = Depends(get_session),
+    workspace_id: int = Depends(get_current_workspace),
+):
+    try:
+        item = await services.items.check_in_item(
+            session, workspace_id, item_id, area=data.area, container=data.container, bin=data.bin
+        )
+    except ItemError as exc:
+        raise HTTPException(status_code=400, detail=str(exc))
+    if item is None:
+        raise HTTPException(status_code=404, detail="Item not found")
+    return item
 
 
 @router.delete("/items/{item_id}")

@@ -124,6 +124,16 @@ export interface Item {
   location: LocationBreadcrumb | null;
   tags: Tag[];
   attachments: Attachment[];
+  checked_out_at: string | null;
+  // The area/container/bin the item was pulled from when checked out - null
+  // whenever the item isn't currently checked out.
+  checked_out_from: LocationBreadcrumb | null;
+}
+
+export interface ItemCheckIn {
+  area?: string | null;
+  container?: string | null;
+  bin?: string | null;
 }
 
 export interface ItemInput {

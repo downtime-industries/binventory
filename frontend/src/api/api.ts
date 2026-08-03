@@ -5,6 +5,7 @@ import type {
   InvitationPreview,
   InviteOut,
   Item,
+  ItemCheckIn,
   ItemInput,
   LocationBreadcrumb,
   LocationDetail,
@@ -155,6 +156,21 @@ export const itemsAPI = {
 
   getRecentLocations: async (): Promise<LocationBreadcrumb[]> => {
     const response = await api.get('/items/recent-locations');
+    return response.data;
+  },
+
+  getCheckedOutItems: async (): Promise<Item[]> => {
+    const response = await api.get('/items/checked-out');
+    return response.data;
+  },
+
+  checkOutItem: async (id: number): Promise<Item> => {
+    const response = await api.post(`/items/${id}/check-out`);
+    return response.data;
+  },
+
+  checkInItem: async (id: number, data: ItemCheckIn = {}): Promise<Item> => {
+    const response = await api.post(`/items/${id}/check-in`, data);
     return response.data;
   },
 };

@@ -4,7 +4,7 @@ import { useTheme } from '../../context/ThemeContext'
 import { authAPI } from '../../api/api'
 import SearchBar from './SearchBar'
 import WorkspaceSwitcher from './WorkspaceSwitcher'
-import { MoonIcon, SunIcon, ArrowRightOnRectangleIcon, UserGroupIcon, KeyIcon, CreditCardIcon } from '@heroicons/react/24/outline'
+import { MoonIcon, SunIcon, ArrowRightOnRectangleIcon, UserGroupIcon, KeyIcon, CreditCardIcon, ArchiveBoxArrowDownIcon } from '@heroicons/react/24/outline'
 import { Bars3Icon as MenuIcon, XMarkIcon as XIcon } from '@heroicons/react/24/outline'
 
 const MARKETING_URL = import.meta.env.VITE_MARKETING_URL || ''
@@ -62,6 +62,14 @@ const Header = () => {
             <SearchBar />
             <WorkspaceSwitcher />
             <Link
+              to="/checked-out"
+              className="p-2 rounded-full hover:bg-gray-100 dark:hover:bg-gray-700 transition-colors"
+              aria-label="Checked out items"
+              title="Checked out items"
+            >
+              <ArchiveBoxArrowDownIcon className="h-6 w-6 text-gray-700 dark:text-gray-300" />
+            </Link>
+            <Link
               to="/members"
               className="p-2 rounded-full hover:bg-gray-100 dark:hover:bg-gray-700 transition-colors"
               aria-label="Workspace members"
@@ -117,6 +125,13 @@ const Header = () => {
             <div className="mt-3 flex items-center justify-between">
               <WorkspaceSwitcher />
               <div className="flex justify-end space-x-2">
+                <Link
+                  to="/checked-out"
+                  className="p-2 rounded-full hover:bg-gray-100 dark:hover:bg-gray-700 transition-colors"
+                  aria-label="Checked out items"
+                >
+                  <ArchiveBoxArrowDownIcon className="h-6 w-6 text-gray-700 dark:text-gray-300" />
+                </Link>
                 <Link
                   to="/members"
                   className="p-2 rounded-full hover:bg-gray-100 dark:hover:bg-gray-700 transition-colors"

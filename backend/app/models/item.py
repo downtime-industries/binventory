@@ -23,10 +23,23 @@ class Item(Base):
     quantity: Mapped[int] = mapped_column(Integer, default=1)
     cost: Mapped[float] = mapped_column(Float, default=0.0)
     url: Mapped[Optional[str]] = mapped_column(String, nullable=True)
+    # Checked-out items have location_id cleared (they're "in use", not in
+    # any bin) - checked_out_from_location_id remembers where they were
+    # pulled from so check-in can default to putting them back there without
+    # the caller needing to re-specify it.
+    checked_out_at: Mapped[Optional[datetime]] = mapped_column(DateTime, nullable=True, index=True)
+    checked_out_from_location_id: Mapped[Optional[int]] = mapped_column(
+        ForeignKey("locations.id", ondelete="SET NULL"), nullable=True
+    )
     created_at: Mapped[datetime] = mapped_column(DateTime, server_default=func.now())
     updated_at: Mapped[datetime] = mapped_column(
         DateTime, server_default=func.now(), onupdate=func.now()
     )
 
-    location: Mapped[Optional["Location"]] = relationship(back_populates="items")  # noqa: F821
+    location: Mapped[Optional["Location"]] = relationship(  # noqa: F821
+        foreign_keys=[location_id], back_populates="items"
+    )
+    checked_out_from_location: Mapped[Optional["Location"]] = relationship(  # noqa: F821
+        foreign_keys=[checked_out_from_location_id]
+    )
     tags: Mapped[list["Tag"]] = relationship(secondary=item_tags, back_populates="items")  # noqa: F821
