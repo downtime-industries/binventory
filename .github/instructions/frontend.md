@@ -25,14 +25,14 @@ frontend/
 │   ├── assets/          # Images, fonts, etc.
 │   ├── components/      # Reusable UI components
 │   │   ├── common/      # Common UI elements
-│   │   ├── containers/  # Container-related components
+│   │   ├── locations/   # Storage board and keys
 │   │   ├── items/       # Item-related components
-│   │   └── tags/        # Tag-related components
+│   │   └── ui/          # Design system primitives
 │   ├── context/         # React context providers
 │   ├── hooks/           # Custom React hooks
 │   ├── layouts/         # Page layout components
 │   ├── pages/           # Page components
-│   └── utils/           # Helper functions
+│   └── lib/             # Helper functions
 ├── index.html           # HTML entry point
 ├── package.json         # Dependencies and scripts
 ├── tailwind.config.js   # Tailwind configuration
@@ -43,24 +43,22 @@ frontend/
 ## Key Components
 
 ### Layouts
-- `MainLayout`: Main application layout with header, footer, and content area
+- `MainLayout`: Sidebar (tab bar on mobile), search header, content area, item panel and new-item form
+- `AuthLayout`: Sign in, register and invitation pages
 
 ### Pages
-- `HomePage`: Dashboard/search view
-- `ItemPage`: Individual item view
-- `ContainerPage`: Container view
-- `BinPage`: Bin view
-- `AreaPage`: Area view
-- `TagPage`: Tag view
-- `LoginPage`: Authentication page
+- `DashboardPage`: Totals, storage board, checked-out and recent items
+- `ItemsPage`: Filterable, sortable list of every item
+- `PlacesPage`: Every area with its containers
+- `LocationPage`: A single area, container or bin
+- `TagsPage` / `TagPage`: All tags / one tag
+- `CheckedOutPage`, `MembersPage`, `MCPCredentialsPage`
 
-### Common Components
-- `Header`: Application header with navigation
-- `Footer`: Application footer
-- `SearchBar`: Global search component
-- `ItemCard`: Card display for inventory items
-- `TagBadge`: Display for item tags
-- `LocationPill`: Displays area/container/bin location
+### Shared Components
+- `components/ui`: Design system primitives
+- `components/common`: `Navigation`, `SearchBar`, `PlacePath`, `TagBadge`
+- `components/items`: `ItemList`, `ItemRow`, `ItemForm`, `ItemDetailModal`
+- `components/locations`: `StorageBoard`, `StorageKey`
 
 ## State Management
 
@@ -70,14 +68,16 @@ frontend/
 
 ## Styling Guidelines
 
+See [docs/DESIGN.md](../../docs/DESIGN.md) for tokens, colour meanings and components.
+
 1. **Tailwind CSS**:
-   - Use utility classes for styling
+   - Use utility classes for styling, with the project's token colours only
    - Maintain consistent spacing, colors, and typography
    - Follow the mobile-first approach for responsive design
 
 2. **Dark Mode**:
-   - All components should support both light and dark modes
-   - Use `dark:` prefix for dark mode specific styles
+   - Black is the default theme, with a grey alternative
+   - Use token classes (`bg-surface`, `text-muted`); they change with the theme, so `dark:` is not needed
    - Toggle theme via `ThemeContext`
 
 3. **Component Organization**:

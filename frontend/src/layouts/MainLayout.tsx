@@ -1,19 +1,38 @@
-import { Outlet } from 'react-router-dom'
-import Header from '../components/common/Header'
-import Footer from '../components/common/Footer'
-import ItemDetailModal from '../components/items/ItemDetailModal'
+import { Link, Outlet } from 'react-router-dom';
+import { PlusIcon } from '@heroicons/react/24/outline';
+import { Sidebar, TabBar } from '../components/common/Navigation';
+import Logo from '../components/common/Logo';
+import SearchBar from '../components/common/SearchBar';
+import ItemDetailModal from '../components/items/ItemDetailModal';
+import NewItemModal from '../components/items/NewItemModal';
+import { ButtonLink } from '../components/ui';
+import { useOverlayLinks } from '../lib/links';
 
 const MainLayout = () => {
-  return (
-    <div className="flex flex-col min-h-screen">
-      <Header />
-      <main className="flex-grow container mx-auto px-4 py-8">
-        <Outlet />
-      </main>
-      <Footer />
-      <ItemDetailModal />
-    </div>
-  )
-}
+  const { newItemLink } = useOverlayLinks();
 
-export default MainLayout
+  return (
+    <div className="flex min-h-screen">
+      <Sidebar />
+      <div className="flex min-w-0 flex-1 flex-col">
+        <header className="sticky top-0 z-30 flex flex-wrap items-center justify-between gap-3 border-b bg-bg px-4 py-3 md:px-8">
+          <Link to="/" className="md:hidden">
+            <Logo />
+          </Link>
+          <SearchBar />
+          <ButtonLink to={newItemLink()} variant="primary" icon={PlusIcon} className="hidden md:inline-flex">
+            add item
+          </ButtonLink>
+        </header>
+        <main className="mx-auto w-full max-w-[1400px] flex-1 px-4 pb-28 pt-6 md:px-8 md:pb-12 md:pt-8">
+          <Outlet />
+        </main>
+      </div>
+      <TabBar />
+      <ItemDetailModal />
+      <NewItemModal />
+    </div>
+  );
+};
+
+export default MainLayout;

@@ -6,7 +6,16 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from .. import services
 from ..auth.workspace import get_current_user_id, get_current_workspace
 from ..database import get_session
-from ..schemas import ItemCheckIn, ItemCreate, ItemOut, ItemUpdate, LocationBreadcrumb, SearchResult
+from ..schemas import (
+    InventoryStats,
+    ItemCheckIn,
+    ItemCreate,
+    ItemOut,
+    ItemSort,
+    ItemUpdate,
+    LocationBreadcrumb,
+    SearchResult,
+)
 from ..services.items import ItemError
 
 router = APIRouter()
@@ -19,13 +28,31 @@ async def get_items(
     tag: Optional[str] = None,
     skip: int = 0,
     limit: int = 100,
+    unplaced: bool = False,
+    sort: ItemSort = ItemSort.newest,
     session: AsyncSession = Depends(get_session),
     workspace_id: int = Depends(get_current_workspace),
 ):
     items, total = await services.items.list_items(
-        session, workspace_id, search=search, location_id=location_id, tag=tag, skip=skip, limit=limit
+        session,
+        workspace_id,
+        search=search,
+        location_id=location_id,
+        tag=tag,
+        skip=skip,
+        limit=limit,
+        unplaced=unplaced,
+        sort=sort,
     )
     return {"items": items, "total": total}
+
+
+@router.get("/stats", response_model=InventoryStats)
+async def get_inventory_stats(
+    session: AsyncSession = Depends(get_session),
+    workspace_id: int = Depends(get_current_workspace),
+):
+    return await services.items.get_inventory_stats(session, workspace_id)
 
 
 @router.post("/items", response_model=ItemOut)

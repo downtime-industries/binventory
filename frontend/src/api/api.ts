@@ -4,9 +4,11 @@ import type {
   AutocompleteResult,
   InvitationPreview,
   InviteOut,
+  InventoryStats,
   Item,
   ItemCheckIn,
   ItemInput,
+  ItemSort,
   LocationBreadcrumb,
   LocationDetail,
   LocationSummary,
@@ -116,6 +118,8 @@ export interface ItemsQuery {
   search?: string;
   location_id?: number;
   tag?: string;
+  unplaced?: boolean;
+  sort?: ItemSort;
   skip?: number;
   limit?: number;
 }
@@ -124,6 +128,11 @@ export interface ItemsQuery {
 export const itemsAPI = {
   getItems: async (params: ItemsQuery = {}): Promise<SearchResult> => {
     const response = await api.get('/items', { params });
+    return response.data;
+  },
+
+  getStats: async (): Promise<InventoryStats> => {
+    const response = await api.get('/stats');
     return response.data;
   },
 

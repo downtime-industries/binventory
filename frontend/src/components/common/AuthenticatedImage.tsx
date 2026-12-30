@@ -42,7 +42,7 @@ const AuthenticatedImage = ({ src, alt, className, onClick }: AuthenticatedImage
   }, [src]);
 
   if (!objectUrl) {
-    return <div className={`animate-pulse bg-gray-200 dark:bg-gray-700 ${className || ''}`} />;
+    return <div className={`animate-pulse bg-raised ${className || ''}`} />;
   }
 
   return <img src={objectUrl} alt={alt} className={className} onClick={onClick} />;

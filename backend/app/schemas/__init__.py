@@ -2,7 +2,7 @@ from .attachment import AttachmentOut
 from .auth import BillingTokenOut, LoginRequest, RegisterRequest, Token, TokenData
 from .detail import LocationDetail, TagDetail
 from .entitlement import EntitlementsOut, EntitlementsSet
-from .item import ItemCheckIn, ItemCreate, ItemOut, ItemUpdate, SearchResult
+from .item import InventoryStats, ItemCheckIn, ItemCreate, ItemOut, ItemSort, ItemUpdate, SearchResult
 from .location import (
     LocationBreadcrumb,
     LocationCreate,
@@ -36,6 +36,8 @@ __all__ = [
     "ItemOut",
     "ItemUpdate",
     "ItemCheckIn",
+    "ItemSort",
+    "InventoryStats",
     "SearchResult",
     "LocationBreadcrumb",
     "LocationCreate",

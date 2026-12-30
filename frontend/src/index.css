@@ -2,43 +2,123 @@
 @import 'tailwindcss/components';
 @import 'tailwindcss/utilities';
 
+/*
+ * Design tokens. See docs/DESIGN.md for what each one means.
+ * blue = places (areas, containers, bins) and anything interactive
+ * green = things (items) and the primary action
+ */
 :root {
-  font-family: Inter, system-ui, Avenir, Helvetica, Arial, sans-serif;
-  line-height: 1.5;
-  font-weight: 400;
+  --bg: 226 227 226;
+  --surface: 240 241 240;
+  --raised: 230 231 230;
+  --line: 200 202 202;
+  --control: 118 122 128;
+  --ink: 10 11 13;
+  --muted: 76 80 88;
+  --blue: 0 82 255;
+  --blue-ink: 0 66 224;
+  --green: 0 196 112;
+  --green-ink: 0 108 62;
+  --green-side: 0 128 73;
+  --danger: 196 28 44;
+  color-scheme: light;
 }
 
-body {
-  margin: 0;
-  min-height: 100vh;
-  @apply bg-white text-gray-900 dark:bg-gray-900 dark:text-white transition-colors duration-200;
+/* A display is black whatever colour the body around it is. */
+:root.dark,
+.display {
+  --bg: 0 0 0;
+  --surface: 7 8 10;
+  --raised: 18 20 24;
+  --line: 36 40 48;
+  --control: 98 105 118;
+  --ink: 244 246 249;
+  --muted: 146 153 165;
+  --blue: 36 104 255;
+  --blue-ink: 116 160 255;
+  --green: 0 232 138;
+  --green-ink: 0 232 138;
+  --green-side: 0 138 82;
+  --danger: 255 92 100;
+  color-scheme: dark;
 }
 
-/* Custom classes */
-.pill {
-  @apply inline-flex items-center px-3 py-1 rounded-full text-sm font-medium;
+@layer base {
+  body {
+    @apply m-0 min-h-screen bg-bg font-sans text-base text-ink antialiased;
+    font-variant-numeric: tabular-nums;
+  }
+
+  /* Tailwind's preflight gives borders its own default; ours is the hairline token. */
+  *,
+  ::before,
+  ::after {
+    border-color: rgb(var(--line));
+  }
+
+  :focus-visible {
+    outline: 2px solid rgb(var(--blue-ink));
+    outline-offset: 2px;
+  }
+
+  ::selection {
+    background: rgb(var(--blue));
+    color: #fff;
+  }
+
+  /* Number inputs keep their keyboard stepping without the browser's spinner chrome. */
+  input[type='number'] {
+    appearance: textfield;
+    -moz-appearance: textfield;
+  }
+  input[type='number']::-webkit-inner-spin-button {
+    display: none;
+  }
 }
 
-.pill-primary {
-  @apply bg-blue-100 text-blue-800 dark:bg-blue-900 dark:text-blue-200;
+@layer components {
+  .display {
+    @apply bg-black text-ink;
+  }
+
+  /*
+   * A key cap: the hard edge underneath is its side, and pressing it takes
+   * that travel up. Set --side to the colour of the edge.
+   */
+  .cap {
+    box-shadow: 0 var(--travel, 2px) 0 rgb(var(--side, var(--control)));
+    transition: transform 60ms, box-shadow 60ms, border-color 150ms, color 150ms, filter 150ms;
+  }
+  .cap:active:not(:disabled) {
+    transform: translateY(var(--travel, 2px));
+    box-shadow: none;
+  }
+
+  /* A card's title is a solid tab in the card's own colour. */
+  .tab {
+    @apply bg-raised text-ink;
+  }
+  [data-tone='blue'] .tab {
+    @apply bg-blue text-white;
+  }
+  [data-tone='green'] .tab {
+    @apply bg-green text-black;
+  }
+
+  .input {
+    @apply block w-full rounded border border-control bg-bg px-3 py-2 text-input text-ink placeholder:text-muted hover:border-ink focus:border-blue-ink focus:outline focus:outline-1 focus:outline-blue-ink;
+  }
+
+  .link {
+    @apply text-blue-ink underline decoration-blue-ink/40 underline-offset-4 hover:decoration-blue-ink;
+  }
 }
 
-.pill-secondary {
-  @apply bg-gray-100 text-gray-800 dark:bg-gray-700 dark:text-gray-200;
-}
-
-.btn {
-  @apply px-4 py-2 rounded-md font-medium focus:outline-none focus:ring-2 focus:ring-offset-2 transition-colors;
-}
-
-.btn-primary {
-  @apply bg-blue-600 text-white hover:bg-blue-700 focus:ring-blue-500 dark:bg-blue-700 dark:hover:bg-blue-600;
-}
-
-.btn-secondary {
-  @apply bg-gray-200 text-gray-800 hover:bg-gray-300 focus:ring-gray-500 dark:bg-gray-700 dark:text-gray-200 dark:hover:bg-gray-600;
-}
-
-.btn-danger {
-  @apply bg-red-600 text-white hover:bg-red-700 focus:ring-red-500;
+@media (prefers-reduced-motion: reduce) {
+  *,
+  ::before,
+  ::after {
+    animation: none !important;
+    transition: none !important;
+  }
 }
