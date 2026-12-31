@@ -48,6 +48,7 @@ import asyncio
 import contextvars
 import difflib
 import inspect
+import json
 import os
 from contextlib import asynccontextmanager
 from dataclasses import dataclass
@@ -81,8 +82,8 @@ mcp = FastMCP(
         "Keeps track of what someone owns and where it is. Things are stored in areas "
         "(a room), containers (a shelf or cabinet) and bins, written as "
         "\"Garage > Shelf > Bin 3\".\n"
-        "- Connected without a token? Call create_inventory first, then pass the "
-        "inventory_key it returns to every other tool.\n"
+        "- Not signed in? If the user has a Binventory account, call sign_in to use it. If not, "
+        "call create_inventory, then pass the inventory_key it returns to every other tool.\n"
         "- When a reply has a `message`, pass it on to the user.\n"
         "- \"Where is my X?\": find_item. It copes with typos and other words for the same thing.\n"
         "- Adding things: add_item for one, bulk_import for several, such as from a photo or a CSV. "
@@ -149,13 +150,88 @@ class BodyLimitMiddleware:
         await self.app(scope, replay, send)
 
 
+# --- Signing in ---
+# Claude opens its sign-in window only when the HTTP request itself fails with
+# a 401 that names our discovery document. Without a token, most tools must
+# not do that, or nobody could start without an account. So signing in is a
+# tool of its own, answered here before the SDK can wrap it in a 200.
+
+SIGN_IN_TOOL = "sign_in"
+
+
+def _challenge(error: Optional[str] = None, description: Optional[str] = None) -> str:
+    base = config.FRONTEND_URL.rstrip("/")
+    parts = [f'error="{error}"', f'error_description="{description}"'] if error else []
+    parts.append(f'resource_metadata="{base}/.well-known/oauth-protected-resource/mcp"')
+    parts.append('scope="inventory:read inventory:write"')
+    return "Bearer " + ", ".join(parts)
+
+
+async def _look_for_sign_in(scope: Scope, receive: Receive) -> tuple[Receive, Optional[dict]]:
+    """Returns the sign_in call in this request, if there is one, and a
+    receive() that plays the request back."""
+    if scope.get("method") != "POST":
+        return receive, None
+    messages, body = [], b""
+    while True:
+        message = await receive()
+        messages.append(message)
+        body += message.get("body", b"")
+        if message["type"] != "http.request" or not message.get("more_body"):
+            break
+
+    async def replay():
+        return messages.pop(0) if messages else await receive()
+
+    try:
+        calls = json.loads(body)
+    except (ValueError, RecursionError):
+        return replay, None
+    for call in calls if isinstance(calls, list) else [calls]:
+        if isinstance(call, dict) and call.get("method") == "tools/call":
+            params = call.get("params")
+            if isinstance(params, dict) and params.get("name") == SIGN_IN_TOOL:
+                return replay, call
+    return replay, None
+
+
+def _sign_in_response(call: dict) -> JSONResponse:
+    challenge = _challenge("invalid_token", "Sign in to use the inventory in your account")
+    call_id = call.get("id")
+    return JSONResponse(
+        {
+            "jsonrpc": "2.0",
+            "id": call_id if isinstance(call_id, (str, int)) else None,
+            # ChatGPT looks for the challenge in here.
+            "result": {
+                "content": [{"type": "text", "text": "The user needs to sign in to Binventory."}],
+                "isError": True,
+                "_meta": {"mcp/www_authenticate": [challenge]},
+            },
+        },
+        status_code=401,
+        headers={"WWW-Authenticate": challenge},
+    )
+
+
+async def _credential_for(session: AsyncSession, token: str) -> Optional[_MCPAuthContext]:
+    if token.startswith(services.connected_apps.ACCESS_PREFIX):
+        app = await services.connected_apps.get_by_access_token(session, token)
+        if app is None:
+            return None
+        scope = MCPCredentialScope.read_write if app.can_write else MCPCredentialScope.read_only
+        return _MCPAuthContext(workspace_id=app.workspace_id, scope=scope)
+    credential = await services.mcp_credentials.get_credential_by_token(session, token)
+    return credential and _MCPAuthContext(workspace_id=credential.workspace_id, scope=credential.scope)
+
+
 class MCPTokenAuthMiddleware:
     """Raw ASGI middleware (not Starlette's BaseHTTPMiddleware, which runs
     the downstream app in a separate spawned task) so the auth contextvar
     it sets is guaranteed visible to tool calls handled later in the same
     request - identical propagation guarantee to the MCP SDK's own
-    AuthContextMiddleware, just backed by our own workspace-bound token
-    table instead of full OAuth."""
+    AuthContextMiddleware. Takes a workspace-bound token from the agent
+    access page, or an access token from routes/oauth_server.py."""
 
     def __init__(self, app: ASGIApp):
         self.app = app
@@ -168,6 +244,10 @@ class MCPTokenAuthMiddleware:
         headers = dict(scope["headers"])
         auth_header = headers.get(b"authorization", b"").decode("latin-1")
         if not auth_header and config.KEYLESS_ENABLED:
+            receive, wants_sign_in = await _look_for_sign_in(scope, receive)
+            if wants_sign_in is not None:
+                await _sign_in_response(wants_sign_in)(scope, receive, send)
+                return
             # Let the client connect and list tools. Every tool that touches
             # data still needs an inventory_key - see open_inventory.
             anonymous_token = _mcp_anonymous.set(True)
@@ -179,13 +259,15 @@ class MCPTokenAuthMiddleware:
             return
 
         if not auth_header.lower().startswith("bearer "):
-            response = JSONResponse({"error": "missing bearer token"}, status_code=401)
+            response = JSONResponse(
+                {"error": "missing bearer token"}, status_code=401, headers={"WWW-Authenticate": _challenge()}
+            )
             await response(scope, receive, send)
             return
 
         token = auth_header[len("bearer "):]
         async with AsyncSessionLocal() as session:
-            credential = await services.mcp_credentials.get_credential_by_token(session, token)
+            credential = await _credential_for(session, token)
             if credential is not None and not await _claim_is_active(session, credential.workspace_id):
                 credential = None
             if credential is not None:
@@ -199,7 +281,11 @@ class MCPTokenAuthMiddleware:
                 )
 
         if credential is None:
-            response = JSONResponse({"error": "invalid or revoked token"}, status_code=401)
+            response = JSONResponse(
+                {"error": "invalid or revoked token"},
+                status_code=401,
+                headers={"WWW-Authenticate": _challenge("invalid_token", "The token is unknown, revoked or expired")},
+            )
             await response(scope, receive, send)
             return
 
@@ -210,9 +296,7 @@ class MCPTokenAuthMiddleware:
             await response(scope, receive, send)
             return
 
-        ctx_token = _mcp_auth_ctx.set(
-            _MCPAuthContext(workspace_id=credential.workspace_id, scope=credential.scope)
-        )
+        ctx_token = _mcp_auth_ctx.set(credential)
         try:
             await self.app(scope, receive, send)
         finally:
@@ -220,9 +304,9 @@ class MCPTokenAuthMiddleware:
 
 
 NEEDS_KEY = (
-    "No inventory selected. Call create_inventory to start one without an account, "
-    "then pass the inventory_key it returns to every other tool. If the user already "
-    "has an account, they can create a token on the Agent access page instead."
+    "No inventory selected. If the user already has a Binventory account, call sign_in. "
+    "Otherwise call create_inventory to start one without an account, then pass the "
+    "inventory_key it returns to every other tool."
 )
 
 
@@ -271,8 +355,8 @@ async def open_inventory(inventory_key: Optional[str] = None, write: bool = Fals
 
         if write and ctx is not None and ctx.scope == MCPCredentialScope.read_only:
             raise ValueError(
-                "This key is read-only, so it can't make changes. Ask the user for a "
-                "read and write token from the Agent access page."
+                "This connection is read-only, so it can't make changes. The user can connect "
+                "again and allow changes, or create a read and write token on the Agent access page."
             )
 
         workspace_id = ctx.workspace_id if ctx else await _resolve_workspace_id(session)
@@ -1036,6 +1120,43 @@ async def bulk_import(
         if skip_duplicates:
             reply["skipped"] = skipped
         return inv.reply(reply)
+
+
+@mcp.tool(
+    name=SIGN_IN_TOOL,
+    annotations=ToolAnnotations(
+        title="Sign in to Binventory",
+        readOnlyHint=True,
+        destructiveHint=False,
+        idempotentHint=True,
+        openWorldHint=False,
+    ),
+)
+async def sign_in() -> dict:
+    """Use the inventory in the user's own Binventory account.
+
+    Call this when the user says they have an account, or asks about things
+    they recorded before and no inventory is selected. The app asks them to
+    sign in. Afterwards the other tools use that inventory, with no
+    inventory_key. If already signed in, this says which inventory it is.
+    """
+    ctx = _mcp_auth_ctx.get()
+    async with open_inventory() as inv:
+        workspace = await inv.session.get(Workspace, inv.workspace_id)
+        can_write = ctx is None or ctx.scope == MCPCredentialScope.read_write
+        return inv.reply({"inventory": workspace.name, "can_make_changes": can_write})
+
+
+def _declare_sign_in_needs() -> None:
+    """Tells ChatGPT which tools work with and without signing in."""
+    oauth = {"type": "oauth2", "scopes": ["inventory:read", "inventory:write"]}
+    noauth = {"type": "noauth"}
+    schemes = {SIGN_IN_TOOL: [oauth], "create_inventory": [noauth]}
+    for tool in mcp._tool_manager.list_tools():
+        tool.meta = {**(tool.meta or {}), "securitySchemes": schemes.get(tool.name, [noauth, oauth])}
+
+
+_declare_sign_in_needs()
 
 
 def main() -> None:

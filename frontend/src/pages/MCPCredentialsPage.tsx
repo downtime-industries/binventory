@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from 'react-query';
 import { mcpCredentialsAPI } from '../api/api';
 import { useWorkspace } from '../context/WorkspaceContext';
+import ConnectedApps from '../components/common/ConnectedApps';
 import CopyField from '../components/common/CopyField';
 import { Button, Card, CardHeader, ConfirmButton, EmptyState, ErrorState, Field, PageHeader, SkeletonRows, TextField } from '../components/ui';
 import { useToast } from '../context/ToastContext';
@@ -54,18 +55,29 @@ const MCPCredentialsPage = () => {
   };
 
   if (!isOwner) {
-    return <PageHeader title="agent access" description="Only the workspace owner can manage agent access." />;
+    return (
+      <>
+        <PageHeader
+          title="agent access"
+          description="Apps you have connected to this workspace. Only the workspace owner can create tokens."
+        />
+        <ConnectedApps />
+      </>
+    );
   }
 
   return (
     <>
       <PageHeader
         title="agent access"
-        description="Tokens that let an MCP client, such as Claude Desktop, work with this workspace's inventory. Each one reaches only this workspace, and you can revoke it at any time."
+        description="Apps and tokens that can work with this workspace's inventory. Each one reaches only this workspace, and you can end its access at any time."
       />
 
-      <Card>
+      <ConnectedApps />
+
+      <Card className="mt-4">
         <CardHeader title="new token" />
+        <p className="px-5 pt-5 text-sm text-muted">For apps that can't sign in, such as scripts.</p>
         <form onSubmit={handleCreate} className="flex flex-col gap-4 p-5 sm:flex-row sm:items-end">
           <div className="flex-1">
             <TextField

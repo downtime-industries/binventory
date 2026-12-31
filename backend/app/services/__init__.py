@@ -1,6 +1,7 @@
 from . import (
     admin,
     attachments,
+    connected_apps,
     entitlements,
     items,
     keyless,
@@ -15,6 +16,7 @@ from . import (
 __all__ = [
     "admin",
     "attachments",
+    "connected_apps",
     "entitlements",
     "items",
     "keyless",

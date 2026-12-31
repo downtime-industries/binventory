@@ -117,8 +117,8 @@ side-by-side with the API server or entirely standalone.
 app**, at `/mcp` (`backend/app/main.py`) - so for any remote MCP client
 (Open WebUI, ChatGPT's connector support, Claude.ai custom connectors,
 `mcp-remote`, etc.) the URL to give it is just
-`https://<your-domain>/mcp`, with the workspace's MCP credential as a
-`Bearer` token. No separate process, port, or ingress route to run - it
+`https://<your-domain>/mcp`; the client signs in with OAuth, or sends the
+workspace's MCP credential as a `Bearer` token. No separate process, port, or ingress route to run - it
 rides whatever's already routing to the main app (e.g. the hosted
 deployment's Cloudflare Tunnel, which only forwards to that one
 container). The two things this required, both handled in `main.py`:
@@ -174,6 +174,21 @@ MCP_TRANSPORT=streamable-http MCP_PORT=8765 python -m app.mcp_server   # HTTP tr
   contextvar first and only falls back to the stdio behavior above if it's
   unset; tools that change data pass `write=True`, which rejects `read_only`
   credentials.
+- **OAuth** is the other way to get a bearer token for the same middleware.
+  The app is its own authorization server (`routes/oauth_server.py`): PKCE is
+  required, and `/oauth/authorize` sends the person to the `/connect` page to
+  approve one workspace, read-only or not. Clients are identified by a
+  published metadata document (`auth/oauth_clients.py`, fetched from public
+  addresses only) or by a registration that is signed into the `client_id`
+  rather than stored. `services/connected_apps.py` holds the tokens: only
+  hashes are stored, access lasts an hour, refresh tokens rotate, and reusing
+  an old one disconnects the app. Access also ends when the person leaves the
+  workspace. Tokens are separate from `mcp_credentials` because they belong to
+  a member, not to the workspace.
+
+  When keyless access is on, an unauthenticated request is normal and gets a
+  200, but clients only start signing in on a 401. The `sign_in` tool exists
+  to ask for that 401.
 
 Binventory Data Model
 ========================

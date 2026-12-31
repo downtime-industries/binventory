@@ -17,7 +17,7 @@ from app.services import mcp_credentials
 from app.services.keyless import KeylessError
 
 # create_inventory is the one tool that works without an inventory.
-TOOLS = [t for t in mcp_server.mcp._tool_manager.list_tools() if t.name != "create_inventory"]
+TOOLS = [t for t in mcp_server.mcp._tool_manager.list_tools() if t.name not in ("create_inventory", "sign_in")]
 WRITE_TOOLS = [t for t in TOOLS if not t.annotations.readOnlyHint]
 
 

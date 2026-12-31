@@ -19,7 +19,7 @@ Every item has a name and a place. Places nest: **area** (room) > **container** 
 
 1. **Connect.** If the Binventory tools aren't available, send the user to https://binventory.dev/docs/connect-an-agent and stop.
    - Call `list_location` with no place. If it works, you're connected to an existing inventory; go to step 2.
-   - If it says no inventory is selected, ask whether the user already has a Binventory account. If so, they need a token from the app's "agent access" page (see the link above); don't ask them to paste it into the chat.
+   - If it says no inventory is selected, ask whether the user already has a Binventory account. If so, call `sign_in`, which has the app open a sign-in page. If nothing opens, send them to the link above. Never ask for a password or token in the chat.
    - Otherwise call `create_inventory(name, client_name)`. Keep the `inventory_key` and pass it to every later call. Tell the user an unclaimed inventory holds up to 200 items and 100 places and is deleted after 7 days, and give them the claim link now.
 2. **Look first.** Use `list_location` and `list_items` to see what's there. Reuse existing place names exactly, so "Garage" and "garage shelf 1" don't become duplicates.
 3. **Agree the place names.** Propose a short list, such as `Garage > Shelf 1 > Red box`, and get a yes before extracting. For a photo, ask where it was taken if you don't know.

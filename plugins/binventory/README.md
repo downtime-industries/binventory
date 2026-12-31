@@ -28,8 +28,12 @@ The plugin sends no credentials, so it works with no account: the agent starts
 an inventory and gives you a link to keep it. An inventory nobody claims is
 capped and deleted after 7 days.
 
-To use the inventory in your own account (the free plan includes this), create
-a token on the app's "agent access" page and add the server yourself:
+To use the inventory in your own account (the free plan includes this), ask the
+agent to sign in to Binventory, or choose the server under `/mcp` in Claude
+Code and authenticate. You approve it in your browser.
+
+For a client that can't sign in, create a token on the app's "agent access"
+page and add the server yourself:
 
 ```
 claude mcp add --scope user --transport http binventory https://app.binventory.dev/mcp \

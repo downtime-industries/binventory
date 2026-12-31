@@ -28,8 +28,8 @@ claude mcp add --scope user --transport http binventory https://app.binventory.d
 ```
 
 Inventories nobody claims hold up to 200 items and are deleted after 7 days. To
-use one in your own account, on any plan including Free, add a token from the
-app's "agent access" page.
+use the inventory in your own account, on any plan including Free, sign in when
+your client offers it. In Claude Code: `claude mcp login binventory`.
 
 - [Other clients](https://binventory.dev/docs/connect-an-agent): Claude, Cursor, ChatGPT
 - [Tools](https://binventory.dev/docs/mcp-tools) and [all docs](https://binventory.dev/docs)
@@ -153,8 +153,8 @@ two parts once you've attached any photos: the database, and wherever
 Binventory can also be driven by an MCP-compatible agent harness (Claude
 Desktop, Claude.ai, Open WebUI, ChatGPT's connector support, a custom
 harness, etc.) instead of - or alongside - the web UI. The API server
-serves this itself at `https://<your-domain>/mcp` - authenticate with a
-workspace-bound token from the workspace's "agent access" page. An agent can
+serves this itself at `https://<your-domain>/mcp` - sign in from the client
+(OAuth), or use a workspace-bound token from the workspace's "agent access" page. An agent can
 answer "where is my HDMI cable?" (`find_item`), record a whole shelf from a
 photo or a CSV (`bulk_import`), and move, check out or look through what's
 stored. See the

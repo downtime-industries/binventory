@@ -14,7 +14,7 @@ on, so a directory can connect and list tools without a token.
 | mcpservers.org | Yes | Nothing |
 | Smithery | No documented way in | Them |
 | Cursor Marketplace | Can apply | Manual review |
-| Claude directory | Not yet | OAuth, privacy policy |
+| Claude directory | Not yet | Privacy policy, support contact |
 
 ## MCP Registry (do this first)
 
@@ -121,11 +121,8 @@ plugins are separate submissions through the
   a user's account; a `title` and a `readOnlyHint` or `destructiveHint` on every
   tool; documentation, privacy policy, support contact and icon; a paid Claude
   plan to submit from.
-- **We have:** the server and documentation.
+- **We have:** the server, OAuth and documentation.
 - **Missing:**
-  - **OAuth.** We support a bearer token or no account. Users can enter a token
-    in a custom connector, but the requirements ask for OAuth. Whether a
-    keyless-only listing would be accepted is unverified.
   - A **privacy policy** page and a support contact.
   - A check that every tool has the title and hint.
 - **Plugin requires:** a public GitHub repository, a README and a license, and
@@ -135,7 +132,7 @@ plugins are separate submissions through the
   square PNG icon of at least 512 px.
 - **Owner's step:** publish a privacy policy, add its URL and an icon to the
   plugin, then submit the plugin from path `plugins/binventory`. Submit the
-  connector after OAuth ships.
+  connector once the privacy policy is up.
 
 Neither is needed to use Binventory in Claude: users can add the URL as a
 custom connector or install the plugin from this repo today.
@@ -145,6 +142,6 @@ custom connector or install the plugin from this repo today.
 [Submission docs](https://developers.openai.com/plugins/deploy/submission). Not
 in the original list, noted because the plugin here also installs in Codex.
 
-- **Missing:** public submissions don't support fixed bearer tokens, so accounts
-  would need OAuth. Privacy policy, terms and support URLs are also required,
-  as is a verified developer identity.
+- **We have:** OAuth, which public submissions need for accounts.
+- **Missing:** privacy policy, terms and support URLs, and a verified developer
+  identity.

@@ -1,6 +1,7 @@
 from .agent import AgentEvent, WorkspaceClaim
 from .attachment import Attachment
 from .base import Base
+from .connected_app import ConnectedApp, ConnectedAppToken
 from .entitlement import Entitlements
 from .item import Item
 from .location import ALLOWED_PARENT_TYPES, Location, LocationType
@@ -12,6 +13,8 @@ from .workspace import Invitation, Membership, MembershipRole, User, Workspace
 __all__ = [
     "AgentEvent",
     "Base",
+    "ConnectedApp",
+    "ConnectedAppToken",
     "Item",
     "Location",
     "LocationType",
