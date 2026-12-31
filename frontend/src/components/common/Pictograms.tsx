@@ -51,6 +51,8 @@ export const ChipPictogram = draw(
 
 export const CardPictogram = draw(<path d="M2.5 6.5h27v19h-27z" />, <path d="M2.5 11h27v4h-27z" />);
 
+export const GaugePictogram = draw(<path d="M2.5 25.5a13.5 13.5 0 0 1 27 0zM16 12v4M6 19l3 2M26 19l-3 2" />, <path d="m22 14-4 11.5h-5z" />);
+
 export const LeavePictogram = draw(<path d="M18 2.5H5.5v27H18M12 16h12" />, <path d="m30 16-8 5V11z" />);
 
 export const MorePictogram = draw(

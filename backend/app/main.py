@@ -16,6 +16,7 @@ from .database import init_db
 from .mcp_server import MCPTokenAuthMiddleware
 from .mcp_server import mcp as mcp_server
 from .routes import (
+    admin_router,
     attachments_router,
     auth_password_router,
     internal_router,
@@ -77,6 +78,7 @@ app.include_router(workspaces_router, prefix="/api", tags=["Workspaces"])
 app.include_router(memberships_router, prefix="/api", tags=["Members"])
 app.include_router(attachments_router, prefix="/api", tags=["Attachments"])
 app.include_router(mcp_credentials_router, prefix="/api", tags=["MCP Credentials"])
+app.include_router(admin_router, prefix="/api", tags=["Admin"])
 app.include_router(internal_router, prefix="/api", tags=["Internal"])
 app.include_router(auth_router, prefix="/api/auth", tags=["Auth"])
 app.include_router(auth_password_router, prefix="/api/auth", tags=["Auth"])
@@ -128,6 +130,10 @@ if static_root is not None:
 
     @app.get("/{path:path}", include_in_schema=False)
     async def serve_frontend(path: str):
+        # An unknown API route is a 404, not a page. It also has to look the
+        # same as what auth/admin.py returns.
+        if path.startswith("api/"):
+            raise HTTPException(status_code=404)
         index_path = static_root / "index.html"
         # Resolve first, then require the result to still be inside
         # static_root - a bare string join here previously let a path like

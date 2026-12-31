@@ -4,6 +4,7 @@ import { PlusIcon } from '@heroicons/react/24/outline';
 import { authAPI } from '../../api/api';
 import { useTheme } from '../../context/ThemeContext';
 import { useStats } from '../../hooks/useItems';
+import { useMe } from '../../hooks/useMe';
 import { cx } from '../../lib/cx';
 import { useOverlayLinks } from '../../lib/links';
 import Modal from '../ui/Modal';
@@ -12,6 +13,7 @@ import {
   CardPictogram,
   ChipPictogram,
   DisplayPictogram,
+  GaugePictogram,
   LeavePictogram,
   MorePictogram,
   OutPictogram,
@@ -120,14 +122,18 @@ const ThemeSwitch = () => {
   );
 };
 
-const WorkspaceRows = () => (
-  <>
-    {WORKSPACE.map((destination) => (
-      <NavRow key={destination.to} {...destination} />
-    ))}
-    {billingEnabled && <BillingRow />}
-  </>
-);
+const WorkspaceRows = () => {
+  const { data: me } = useMe();
+  return (
+    <>
+      {WORKSPACE.map((destination) => (
+        <NavRow key={destination.to} {...destination} />
+      ))}
+      {billingEnabled && <BillingRow />}
+      {me?.is_admin && <NavRow to="/admin" label="admin" icon={GaugePictogram} />}
+    </>
+  );
+};
 
 const SessionRows = () => (
   <>

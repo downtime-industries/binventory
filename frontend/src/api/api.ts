@@ -1,5 +1,8 @@
 import axios from 'axios';
 import type {
+  AdminOverview,
+  AdminUser,
+  AdminWorkspace,
   Attachment,
   AutocompleteResult,
   InvitationPreview,
@@ -16,6 +19,7 @@ import type {
   MCPCredential,
   MCPCredentialCreated,
   MCPCredentialScope,
+  Me,
   Member,
   MembershipRole,
   Membership,
@@ -106,6 +110,11 @@ export const authAPI = {
 
   handleCallback: async (token: string) => {
     storeToken(token);
+  },
+
+  getMe: async (): Promise<Me> => {
+    const response = await api.get('/me');
+    return response.data;
   },
 
   getBillingToken: async (): Promise<string> => {
@@ -336,5 +345,29 @@ export const mcpCredentialsAPI = {
   revoke: async (credentialId: number): Promise<{ message: string }> => {
     const response = await api.delete(`/mcp-credentials/${credentialId}`);
     return response.data;
+  },
+};
+
+export interface AdminListQuery {
+  search?: string;
+  skip: number;
+  limit: number;
+}
+
+// Admin API - every call is a 404 for anyone but the site's operator.
+export const adminAPI = {
+  getOverview: async (): Promise<AdminOverview> => {
+    const response = await api.get('/admin/overview');
+    return response.data;
+  },
+
+  listUsers: async (params: AdminListQuery): Promise<{ rows: AdminUser[]; total: number }> => {
+    const { data } = await api.get('/admin/users', { params });
+    return { rows: data.users, total: data.total };
+  },
+
+  listWorkspaces: async (params: AdminListQuery): Promise<{ rows: AdminWorkspace[]; total: number }> => {
+    const { data } = await api.get('/admin/workspaces', { params });
+    return { rows: data.workspaces, total: data.total };
   },
 };

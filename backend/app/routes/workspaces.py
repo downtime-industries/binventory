@@ -2,12 +2,22 @@ from fastapi import APIRouter, Depends
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from .. import services
+from ..auth.admin import is_admin
 from ..auth.oauth import get_current_user
 from ..auth.workspace import get_current_workspace
 from ..database import get_session
-from ..schemas import EntitlementsOut, MembershipOut
+from ..schemas import EntitlementsOut, MembershipOut, MeOut
 
 router = APIRouter()
+
+
+@router.get("/me", response_model=MeOut)
+async def get_me(
+    session: AsyncSession = Depends(get_session),
+    username: str = Depends(get_current_user),
+):
+    user = await services.workspaces.get_user_by_username(session, username)
+    return MeOut(username=username, email=user.email if user else None, is_admin=is_admin(user))
 
 
 @router.get("/workspaces", response_model=list[MembershipOut])

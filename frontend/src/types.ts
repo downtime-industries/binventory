@@ -170,3 +170,49 @@ export interface AutocompleteResult {
   bins: (Omit<LocationRef, 'type'> & { parent_name: string | null })[];
   tags: Tag[];
 }
+
+export interface Me {
+  username: string;
+  email: string | null;
+  is_admin: boolean;
+}
+
+export interface AdminOverview {
+  user_count: number;
+  workspace_count: number;
+  item_count: number;
+  storage_bytes: number;
+  days: { date: string; signups: number; active_workspaces: number }[];
+  agent_periods: {
+    days: number;
+    keyless_starts: number;
+    claims: number;
+    expired: number;
+    claim_rate: number | null;
+  }[];
+  unclaimed_count: number;
+  agent_clients: { name: string | null; keyless_starts: number }[];
+}
+
+export interface AdminUser {
+  id: number;
+  username: string;
+  email: string | null;
+  created_at: string;
+  workspace_count: number;
+  sign_in: 'password' | 'github';
+}
+
+export interface AdminWorkspace {
+  id: number;
+  name: string;
+  owner: string | null;
+  member_count: number;
+  item_count: number;
+  storage_bytes: number;
+  plan_name: string;
+  created_at: string;
+  last_activity_at: string;
+  unclaimed: boolean;
+  expires_at: string | null;
+}

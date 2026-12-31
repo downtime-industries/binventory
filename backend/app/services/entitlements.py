@@ -62,6 +62,15 @@ async def get_effective_entitlements(session: AsyncSession, workspace_id: int) -
     )
 
 
+async def get_plan_names(session: AsyncSession, workspace_ids: list[int]) -> dict[int, str]:
+    """Many workspaces' plans in one query, for the admin page."""
+    stmt = select(Entitlements.workspace_id, Entitlements.plan_name).where(
+        Entitlements.workspace_id.in_(workspace_ids)
+    )
+    assigned = {workspace_id: plan_name for workspace_id, plan_name in await session.execute(stmt)}
+    return {id: assigned.get(id, UNLIMITED.plan_name) for id in workspace_ids}
+
+
 async def set_entitlements(
     session: AsyncSession,
     workspace_id: int,

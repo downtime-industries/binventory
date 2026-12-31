@@ -19,6 +19,7 @@ services:
       # persisted to disk) - set explicitly here for the hosted deployment
       # so rotating it is a .env edit, not a "delete a file on the server".
       - SECRET_KEY=${SECRET_KEY:-}
+      - ADMIN_EMAILS=${ADMIN_EMAILS:-}
       # Uncomment along with the `postgres` service below to run on
       # PostgreSQL instead of the SQLite default - nothing else changes.
       # - DATABASE_URL=postgresql+asyncpg://binventory:changeme@postgres:5432/binventory

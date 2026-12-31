@@ -1,11 +1,12 @@
 from datetime import timedelta
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Request
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from .. import services
 from ..auth.billing_handoff import create_billing_handoff_token
 from ..auth.oauth import ACCESS_TOKEN_EXPIRE_MINUTES, create_access_token, get_current_user
+from ..auth.throttle import WINDOW_SECONDS, client_ip, login_throttle
 from ..core.config import BILLING_HANDOFF_SECRET
 from ..database import get_session
 from ..schemas import BillingTokenOut, LoginRequest, RegisterRequest, Token
@@ -36,12 +37,21 @@ async def register(
 @router.post("/login", response_model=Token)
 async def login(
     data: LoginRequest,
+    request: Request,
     session: AsyncSession = Depends(get_session),
 ):
+    ip = client_ip(request)
+    if not login_throttle.attempt(data.email, ip):
+        raise HTTPException(
+            status_code=429,
+            detail=f"Too many attempts. Wait {WINDOW_SECONDS // 60} minutes, then try again.",
+            headers={"Retry-After": str(WINDOW_SECONDS)},
+        )
     try:
         user = await services.workspaces.authenticate_user(session, data.email, data.password)
     except AuthError as exc:
         raise HTTPException(status_code=401, detail=str(exc))
+    login_throttle.succeeded(data.email, ip)
     return _issue_token(user.username)
 
 
