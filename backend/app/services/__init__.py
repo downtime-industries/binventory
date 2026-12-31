@@ -10,6 +10,7 @@ from . import (
     mcp_credentials,
     places,
     search,
+    security,
     tags,
     workspaces,
 )
@@ -26,6 +27,7 @@ __all__ = [
     "mcp_credentials",
     "places",
     "search",
+    "security",
     "tags",
     "workspaces",
 ]

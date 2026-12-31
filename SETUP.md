@@ -134,6 +134,21 @@ becomes the admin, so first make sure it's yours. The admin signs in with that
 email and password: signing in with GitHub doesn't count, even if the GitHub
 account uses the same address.
 
+Turn on two-factor sign-in for the admin on the app's account page.
+
+## Lost passwords
+
+There is no "forgot password" email. Set a new password on the server, from
+`backend/`:
+```
+python -m app.reset_password you@example.com
+# or, with Docker Compose:
+docker compose exec -w /app/backend binventory python -m app.reset_password you@example.com
+```
+This signs the account out everywhere. Add `--turn-off-two-factor` if the phone
+and recovery codes are lost too. Agents and tokens stay connected; if someone
+else got in, remove those on the agent access page as well.
+
 ## Backups
 
 A complete backup has **two parts** once you've attached any photos - the
@@ -149,12 +164,16 @@ A database-only backup will restore items whose photos resolve to nothing.
 
 ### Authentication
 - `POST /api/auth/register`: Create an account with email + password
-- `POST /api/auth/login`: Log in with email + password
+- `POST /api/auth/login`: Log in with email + password, plus `code` if the account has two-factor sign-in (403 asks for it)
 - `GET /api/auth/methods`: Whether signing in with GitHub is set up - `{github}`
 - `GET /api/auth/login`: GitHub OAuth login (optional, 404 unless `GITHUB_CLIENT_ID` and `GITHUB_CLIENT_SECRET` are set)
 - `GET /api/auth/callback`: GitHub OAuth callback
 
-- `GET /api/me`: The signed-in account - `{username, email, is_admin, has_password}`
+- `GET /api/me`: The signed-in account - `{username, email, is_admin, has_password, two_factor, recovery_codes_left}`
+- `POST /api/me/password`: Change the password - `{"password": "...", "new_password": "..."}`. Signs out every other session and returns a new token
+- `POST /api/me/two-factor/setup`: Start two-factor sign-in - `{"password": "..."}`, returns a `secret` and its `qr` code
+- `POST /api/me/two-factor`: Turn it on - `{"password", "secret", "code"}`, returns recovery codes once
+- `POST /api/me/two-factor/off`: Turn it off - `{"password", "code"}`
 - `GET /api/me/deletion`: What deleting the account would take with it - `{deleted, left, blocked}`
 - `POST /api/me/delete`: Delete the account for good - `{"password": "..."}`, or `{"username": "..."}` for an account without a password. Workspaces nobody else is in go with it. 409 if you're the only owner of a shared one
 

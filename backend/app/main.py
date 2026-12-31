@@ -29,6 +29,7 @@ from .routes import (
     mcp_credentials_router,
     memberships_router,
     oauth_server_router,
+    security_router,
     tags_router,
     workspaces_router,
 )
@@ -84,6 +85,7 @@ app.include_router(locations_router, prefix="/api", tags=["Locations"])
 app.include_router(tags_router, prefix="/api", tags=["Tags"])
 app.include_router(workspaces_router, prefix="/api", tags=["Workspaces"])
 app.include_router(account_router, prefix="/api", tags=["Account"])
+app.include_router(security_router, prefix="/api", tags=["Account"])
 app.include_router(memberships_router, prefix="/api", tags=["Members"])
 app.include_router(claims_router, prefix="/api", tags=["Claims"])
 app.include_router(attachments_router, prefix="/api", tags=["Attachments"])

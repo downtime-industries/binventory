@@ -22,6 +22,8 @@ class MeOut(BaseModel):
     is_admin: bool
     # False for accounts that only sign in with GitHub.
     has_password: bool
+    two_factor: bool
+    recovery_codes_left: int
 
 
 class AdminDay(BaseModel):

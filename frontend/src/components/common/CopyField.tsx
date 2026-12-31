@@ -21,7 +21,7 @@ const CopyField = ({ label, value }: { label: string; value: string }) => {
     <div className="rounded-md border border-green p-4">
       <p className="text-sm">{label}</p>
       <div className="mt-3 flex items-center gap-3">
-        <code className="min-w-0 flex-1 select-all break-all text-sm">{value}</code>
+        <code className="min-w-0 flex-1 select-all whitespace-pre-line break-all text-sm">{value}</code>
         <Button onClick={handleCopy}>
           <span aria-live="polite">
             {status === 'copied' ? 'copied' : status === 'failed' ? 'select and copy it' : 'copy'}

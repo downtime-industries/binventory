@@ -22,6 +22,8 @@ async def get_me(
         email=user.email if user else None,
         is_admin=is_admin(user),
         has_password=bool(user and user.password_hash),
+        two_factor=bool(user and user.totp_secret),
+        recovery_codes_left=services.security.recovery_codes_left(user),
     )
 
 

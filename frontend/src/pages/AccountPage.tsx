@@ -1,6 +1,8 @@
 import { useState } from 'react';
 import { useQuery } from 'react-query';
 import { authAPI } from '../api/api';
+import PasswordCard from '../components/account/PasswordCard';
+import TwoFactorCard from '../components/account/TwoFactorCard';
 import { Button, ButtonLink, Card, CardHeader, ErrorState, PageHeader, SkeletonRows, TextField } from '../components/ui';
 import { useMe } from '../hooks/useMe';
 import { FormError } from '../layouts/AuthLayout';
@@ -98,33 +100,41 @@ const AccountPage = () => {
   return (
     <>
       <PageHeader title="account" description={me && `Signed in as ${me.email || me.username}`} />
-      <Card>
-        <CardHeader title="delete account" />
-        {!isOpen ? (
-          <div className="flex flex-col items-start gap-4 p-5">
-            <p className="text-muted">
-              Deletes your account and every inventory only you use. You'll see what goes before anything happens.
-            </p>
-            <Button variant="danger" onClick={() => setIsOpen(true)}>
-              delete account…
-            </Button>
-          </div>
-        ) : isError ? (
-          <ErrorState what="your account" onRetry={() => refetch()} />
-        ) : !preview ? (
-          <SkeletonRows rows={2} />
-        ) : preview.blocked.length > 0 ? (
-          <div className="flex flex-col items-start gap-4 p-5">
-            <p>
-              You're the only owner of <strong className="font-medium">{preview.blocked.join(', ')}</strong>, and other
-              people use it. Remove them first, then come back here.
-            </p>
-            <ButtonLink to="/members">go to members</ButtonLink>
-          </div>
-        ) : (
-          <DeleteForm preview={preview} onCancel={() => setIsOpen(false)} />
+      <div className="space-y-6">
+        {me?.has_password && (
+          <>
+            <TwoFactorCard me={me} />
+            <PasswordCard />
+          </>
         )}
-      </Card>
+        <Card>
+          <CardHeader title="delete account" />
+          {!isOpen ? (
+            <div className="flex flex-col items-start gap-4 p-5">
+              <p className="text-muted">
+                Deletes your account and every inventory only you use. You'll see what goes before anything happens.
+              </p>
+              <Button variant="danger" onClick={() => setIsOpen(true)}>
+                delete account…
+              </Button>
+            </div>
+          ) : isError ? (
+            <ErrorState what="your account" onRetry={() => refetch()} />
+          ) : !preview ? (
+            <SkeletonRows rows={2} />
+          ) : preview.blocked.length > 0 ? (
+            <div className="flex flex-col items-start gap-4 p-5">
+              <p>
+                You're the only owner of <strong className="font-medium">{preview.blocked.join(', ')}</strong>, and other
+                people use it. Remove them first, then come back here.
+              </p>
+              <ButtonLink to="/members">go to members</ButtonLink>
+            </div>
+          ) : (
+            <DeleteForm preview={preview} onCancel={() => setIsOpen(false)} />
+          )}
+        </Card>
+      </div>
     </>
   );
 };

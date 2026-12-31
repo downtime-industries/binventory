@@ -185,6 +185,13 @@ export interface Me {
   email: string | null;
   is_admin: boolean;
   has_password: boolean;
+  two_factor: boolean;
+  recovery_codes_left: number;
+}
+
+export interface TwoFactorSetup {
+  secret: string;
+  qr: string;
 }
 
 export interface AccountDeletionPreview {

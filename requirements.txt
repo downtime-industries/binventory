@@ -12,6 +12,7 @@ authlib
 itsdangerous
 python-dotenv
 argon2-cffi>=23.1
+segno>=1.6
 Pillow>=13.0
 aioboto3>=13.0
 mcp>=1.28,<2

@@ -16,6 +16,14 @@ from .location import (
     LocationUpdate,
 )
 from .mcp_credential import MCPCredentialCreate, MCPCredentialCreated, MCPCredentialOut, MCPCredentialScope
+from .security import (
+    PasswordChange,
+    PasswordConfirm,
+    TwoFactorOff,
+    TwoFactorOn,
+    TwoFactorResult,
+    TwoFactorSetup,
+)
 from .tag import TagRef, TagWithCount
 from .workspace import (
     AcceptInviteRequest,
@@ -32,6 +40,12 @@ __all__ = [
     "AdminUserList",
     "AdminWorkspaceList",
     "MeOut",
+    "PasswordChange",
+    "PasswordConfirm",
+    "TwoFactorOff",
+    "TwoFactorOn",
+    "TwoFactorResult",
+    "TwoFactorSetup",
     "AccountDeletion",
     "AccountDeletionPreview",
     "DeletedWorkspace",
