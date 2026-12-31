@@ -14,7 +14,7 @@ on, so a directory can connect and list tools without a token.
 | mcpservers.org | Yes | Nothing |
 | Smithery | No documented way in | Them |
 | Cursor Marketplace | Can apply | Manual review |
-| Claude directory | Not yet | Privacy policy, support contact |
+| Claude directory | Yes | A paid Claude plan to submit from |
 
 ## MCP Registry (do this first)
 
@@ -121,17 +121,15 @@ plugins are separate submissions through the
   a user's account; a `title` and a `readOnlyHint` or `destructiveHint` on every
   tool; documentation, privacy policy, support contact and icon; a paid Claude
   plan to submit from.
-- **We have:** the server, OAuth and documentation.
-- **Missing:**
-  - A **privacy policy** page and a support contact.
-  - A check that every tool has the title and hint.
+- **We have:** all of it. The privacy policy is at
+  `https://binventory.dev/docs/privacy`, the support contact is
+  privacy@tippybits.com, and every live tool has a title and a hint.
 - **Plugin requires:** a public GitHub repository, a README and a license, and
   passing the portal's validation.
-- **Plugin status:** `claude plugin validate --strict` passes. With
-  `--profile directory` it warns about one gap: no `privacyPolicyUrl`.
-- **Owner's step:** publish the privacy policy, add its URL to the plugin, then
-  submit the plugin from path `plugins/binventory`. Submit the
-  connector once the privacy policy is up.
+- **Plugin status:** `claude plugin validate --strict --profile directory`
+  passes. The directory also runs a safety scan and a policy review.
+- **Owner's step:** submit the plugin from path `plugins/binventory`, and the
+  connector separately.
 
 Neither is needed to use Binventory in Claude: users can add the URL as a
 custom connector or install the plugin from this repo today.
@@ -141,6 +139,6 @@ custom connector or install the plugin from this repo today.
 [Submission docs](https://developers.openai.com/plugins/deploy/submission). Not
 in the original list, noted because the plugin here also installs in Codex.
 
-- **We have:** OAuth, which public submissions need for accounts.
-- **Missing:** privacy policy, terms and support URLs, and a verified developer
-  identity.
+- **We have:** OAuth, which public submissions need for accounts, and a privacy
+  policy.
+- **Missing:** terms and support URLs, and a verified developer identity.

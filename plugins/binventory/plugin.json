@@ -1,10 +1,10 @@
 {
   "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
   "name": "binventory",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "description": "Track what's in your home and where it is: connects the Binventory MCP server and adds skills to set up and audit a home inventory.",
   "author": {
-    "name": "Downtime Industries",
+    "name": "TippyBits LLC",
     "url": "https://binventory.dev"
   },
   "homepage": "https://binventory.dev/docs",
@@ -16,10 +16,11 @@
       "interface": {
         "displayName": "Binventory",
         "shortDescription": "Track what's in your home and where it is",
-        "developerName": "Downtime Industries",
+        "developerName": "TippyBits LLC",
         "category": "Productivity",
         "capabilities": ["Read", "Write"],
         "websiteURL": "https://binventory.dev",
+        "privacyPolicyURL": "https://binventory.dev/docs/privacy",
         "defaultPrompt": [
           "Set up a home inventory from these photos.",
           "Check my inventory for duplicates and things with no place."

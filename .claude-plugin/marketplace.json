@@ -2,7 +2,7 @@
   "name": "binventory",
   "description": "The Binventory home inventory plugin",
   "owner": {
-    "name": "Downtime Industries",
+    "name": "TippyBits LLC",
     "url": "https://binventory.dev"
   },
   "plugins": [
