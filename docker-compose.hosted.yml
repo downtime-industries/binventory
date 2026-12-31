@@ -9,9 +9,8 @@
 # Required secrets (put them in a .env file next to this one - never commit
 # it): POSTGRES_PASSWORD, MINIO_ROOT_PASSWORD, CLOUDFLARE_TUNNEL_TOKEN,
 # FRONTEND_URL (the public https:// hostname routed to this tunnel),
-# RESTIC_REPOSITORY, RESTIC_PASSWORD, plus whichever credential pair your
-# RESTIC_REPOSITORY backend needs (e.g. B2_ACCOUNT_ID/B2_ACCOUNT_KEY for a
-# b2:bucket:path repository). See .env.hosted.example.
+# RESTIC_REPOSITORY, RESTIC_PASSWORD (ops/backup/setup.sh fills those two in).
+# See .env.hosted.example.
 #
 # Self-hosters ignore this file entirely - it only exists for the operator
 # running the paid hosted service, and the plain single-container
@@ -137,10 +136,9 @@ services:
       - binventory
     mem_limit: 128m
 
-  # Daily off-site backup (once at container start, then every 24h) - a
-  # Postgres dump plus MinIO's data directory, both into one restic
-  # repository. See GENERATION.md's "Backups (hosted)" section for the
-  # tested restore runbook.
+  # Nightly off-site backup of Postgres and MinIO's data directory into one
+  # restic repository, with a weekly restore test. ops/backup/setup.sh turns it
+  # on. See GENERATION.md's "Backups (hosted)" section for how to restore.
   backup:
     build:
       context: ./ops/backup
@@ -153,11 +151,15 @@ services:
       - AWS_SECRET_ACCESS_KEY=${BACKUP_S3_SECRET_ACCESS_KEY:-}
       - B2_ACCOUNT_ID=${BACKUP_B2_ACCOUNT_ID:-}
       - B2_ACCOUNT_KEY=${BACKUP_B2_ACCOUNT_KEY:-}
+      - BACKUP_PING_URL=${BACKUP_PING_URL:-}
+      - TZ=${BACKUP_TZ:-UTC}
     volumes:
       - ./data/minio:/minio-data:ro
+      # A folder of SQLite databases to back up as well, if you have one.
+      - ${BACKUP_EXTRA_DIR:-/dev/null}:/extra:ro
     depends_on:
       postgres:
         condition: service_healthy
       minio:
         condition: service_healthy
-    mem_limit: 256m
+    mem_limit: 384m

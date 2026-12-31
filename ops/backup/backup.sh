@@ -1,27 +1,43 @@
 #!/usr/bin/env bash
-# Backs up both halves of a hosted deployment's state into one restic
-# repository: a pg_dump of Postgres, and MinIO's on-disk data directory
-# (mounted read-only into this container at /minio-data). One tool, one
-# destination, one retention policy, one restore procedure - see
-# GENERATION.md's "Backups (hosted)" section for the tested restore runbook.
+# Backs up a hosted deployment into one encrypted restic repository: a dump of
+# Postgres, MinIO's data directory (mounted read-only at /minio-data), and any
+# SQLite databases in /extra. To restore, see "Backups (hosted)" in GENERATION.md.
 set -euo pipefail
 
-TIMESTAMP=$(date +%Y%m%d-%H%M%S)
-DUMP_PATH="/tmp/binventory-${TIMESTAMP}.dump"
+log() { echo "[$(date -Iseconds)] $*"; }
 
-echo "[$(date -Iseconds)] Starting backup..."
+exec 9>/tmp/backup.lock
+flock -n 9 || { log "A backup is already running."; exit 1; }
 
-PGPASSWORD="$POSTGRES_PASSWORD" pg_dump -h postgres -U binventory -d binventory -F custom -f "$DUMP_PATH"
+# The same paths every time, so that a snapshot can be compared with the last.
+STAGING=/staging
+rm -rf "$STAGING"
+mkdir -p "$STAGING/extra"
+trap 'rm -rf "$STAGING"' EXIT
 
-if ! restic snapshots >/dev/null 2>&1; then
-    echo "[$(date -Iseconds)] No existing repository found - initializing one."
-    restic init
+log "Starting backup"
+# The database first: photos added after this are extra files, not missing ones.
+PGPASSWORD="$POSTGRES_PASSWORD" pg_dump -h postgres -U binventory -d binventory -F custom -f "$STAGING/binventory.dump"
+if [ -d /extra ]; then
+    for db in /extra/*.db; do
+        [ -e "$db" ] || continue
+        sqlite3 "file:$db?mode=ro" ".backup '$STAGING/extra/$(basename "$db")'"
+    done
 fi
 
-restic backup "$DUMP_PATH" /minio-data --tag postgres --tag minio --host binventory-hosted
+# Exit code 10 means there's no repository yet. Anything else, such as a wrong
+# password or no network, must not end in creating a new one.
+code=0
+restic cat config >/dev/null || code=$?
+if [ "$code" -eq 10 ]; then
+    log "Creating the repository"
+    restic init
+elif [ "$code" -ne 0 ]; then
+    log "Can't open the repository"
+    exit "$code"
+fi
 
-rm -f "$DUMP_PATH"
-
-restic forget --keep-daily 7 --keep-weekly 4 --keep-monthly 6 --prune
-
-echo "[$(date -Iseconds)] Backup complete."
+restic unlock   # Only clears locks left by a run that died.
+restic backup "$STAGING" /minio-data --host binventory-hosted
+restic forget --group-by host --keep-daily 7 --keep-weekly 4 --keep-monthly 6 --prune
+log "Backup complete"
