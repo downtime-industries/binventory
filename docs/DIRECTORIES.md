@@ -28,11 +28,12 @@ The registry is in preview and may reset its data.
   `Authorization` header is marked optional and secret. The name is
   `dev.binventory/binventory`, because the registry recommends a domain name
   when the server runs on your domain. Published versions can't be edited.
+- **Checked:** `mcp-publisher validate` passes (v1.8.63).
 - **Missing:** domain proof.
 - **Owner's step:**
   1. Install [`mcp-publisher`](https://github.com/modelcontextprotocol/registry/releases)
-     and generate an Ed25519 key as the authentication page shows. Keep
-     `key.pem` out of the repo.
+     and generate an Ed25519 key as the authentication page shows. Keep it out
+     of the repo.
   2. Add the TXT record it prints to `binventory.dev` itself, not a subdomain.
   3. Log in with `mcp-publisher login dns --domain binventory.dev`, passing the
      key as that page shows.
