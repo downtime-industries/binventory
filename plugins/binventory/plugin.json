@@ -1,0 +1,30 @@
+{
+  "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
+  "name": "binventory",
+  "version": "1.0.0",
+  "description": "Track what's in your home and where it is: connects the Binventory MCP server and adds skills to set up and audit a home inventory.",
+  "author": {
+    "name": "Downtime Industries",
+    "url": "https://binventory.dev"
+  },
+  "homepage": "https://binventory.dev/docs",
+  "repository": "https://github.com/downtime-industries/binventory",
+  "license": "Apache-2.0",
+  "keywords": ["home-inventory", "inventory", "mcp", "storage"],
+  "extensions": {
+    "com.openai": {
+      "interface": {
+        "displayName": "Binventory",
+        "shortDescription": "Track what's in your home and where it is",
+        "developerName": "Downtime Industries",
+        "category": "Productivity",
+        "capabilities": ["Read", "Write"],
+        "websiteURL": "https://binventory.dev",
+        "defaultPrompt": [
+          "Set up a home inventory from these photos.",
+          "Check my inventory for duplicates and things with no place."
+        ]
+      }
+    }
+  }
+}

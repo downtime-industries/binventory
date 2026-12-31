@@ -1,0 +1,15 @@
+{
+  "name": "binventory",
+  "description": "The Binventory home inventory plugin",
+  "owner": {
+    "name": "Downtime Industries",
+    "url": "https://binventory.dev"
+  },
+  "plugins": [
+    {
+      "name": "binventory",
+      "source": "./plugins/binventory",
+      "description": "Track what's in your home and where it is, from your agent"
+    }
+  ]
+}
