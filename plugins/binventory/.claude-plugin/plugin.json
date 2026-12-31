@@ -1,13 +1,14 @@
 {
   "name": "binventory",
   "displayName": "Binventory",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "description": "Track what's in your home and where it is: connects the Binventory MCP server and adds skills to set up and audit a home inventory.",
   "author": {
-    "name": "Downtime Industries",
+    "name": "TippyBits LLC",
     "url": "https://binventory.dev"
   },
   "homepage": "https://binventory.dev/docs",
+  "privacyPolicyUrl": "https://binventory.dev/docs/privacy",
   "repository": "https://github.com/downtime-industries/binventory",
   "license": "Apache-2.0",
   "keywords": ["home-inventory", "inventory", "mcp", "storage"]

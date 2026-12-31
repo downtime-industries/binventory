@@ -57,3 +57,5 @@ bearer_token_env_var = "BINVENTORY_TOKEN"
 
 The item names, places and details your agent records go to Binventory. If you
 self-host, point the server address at your own install instead.
+
+See the [privacy policy](https://binventory.dev/docs/privacy). Questions: privacy@tippybits.com.
