@@ -1,7 +1,11 @@
 import axios from 'axios';
 import type {
+  AdminOverview,
+  AdminUser,
+  AdminWorkspace,
   Attachment,
   AutocompleteResult,
+  ClaimPreview,
   InvitationPreview,
   InviteOut,
   InventoryStats,
@@ -16,6 +20,7 @@ import type {
   MCPCredential,
   MCPCredentialCreated,
   MCPCredentialScope,
+  Me,
   Member,
   MembershipRole,
   Membership,
@@ -106,6 +111,11 @@ export const authAPI = {
 
   handleCallback: async (token: string) => {
     storeToken(token);
+  },
+
+  getMe: async (): Promise<Me> => {
+    const response = await api.get('/me');
+    return response.data;
   },
 
   getBillingToken: async (): Promise<string> => {
@@ -282,6 +292,19 @@ export const invitationsAPI = {
   },
 };
 
+// Claims API - keeping an inventory an agent started without an account
+export const claimsAPI = {
+  preview: async (token: string): Promise<ClaimPreview> => {
+    const response = await api.get(`/claims/${encodeURIComponent(token)}`);
+    return response.data;
+  },
+
+  claim: async (token: string, keepAgentAccess: boolean): Promise<{ workspace_id: number }> => {
+    const response = await api.post(`/claims/${encodeURIComponent(token)}`, { keep_agent_access: keepAgentAccess });
+    return response.data;
+  },
+};
+
 // Attachments API
 export const attachmentsAPI = {
   uploadForItem: async (itemId: number, file: File): Promise<Attachment> => {
@@ -336,5 +359,29 @@ export const mcpCredentialsAPI = {
   revoke: async (credentialId: number): Promise<{ message: string }> => {
     const response = await api.delete(`/mcp-credentials/${credentialId}`);
     return response.data;
+  },
+};
+
+export interface AdminListQuery {
+  search?: string;
+  skip: number;
+  limit: number;
+}
+
+// Admin API - every call is a 404 for anyone but the site's operator.
+export const adminAPI = {
+  getOverview: async (): Promise<AdminOverview> => {
+    const response = await api.get('/admin/overview');
+    return response.data;
+  },
+
+  listUsers: async (params: AdminListQuery): Promise<{ rows: AdminUser[]; total: number }> => {
+    const { data } = await api.get('/admin/users', { params });
+    return { rows: data.users, total: data.total };
+  },
+
+  listWorkspaces: async (params: AdminListQuery): Promise<{ rows: AdminWorkspace[]; total: number }> => {
+    const { data } = await api.get('/admin/workspaces', { params });
+    return { rows: data.workspaces, total: data.total };
   },
 };

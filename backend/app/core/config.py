@@ -1,6 +1,7 @@
 import os
 import secrets
 from pathlib import Path
+from typing import Optional
 
 from dotenv import load_dotenv
 
@@ -76,3 +77,43 @@ def _persistent_secret_key() -> str:
 
 
 SECRET_KEY = _persistent_secret_key()
+
+
+# Lets an agent start an inventory over MCP with no account (see
+# services/keyless.py). Off by default: a self-hosted install shouldn't
+# accept anonymous writes unless its operator asks for that.
+KEYLESS_ENABLED = os.environ.get("KEYLESS_ENABLED", "").lower() in ("1", "true", "yes")
+
+
+def _int_env(name: str, default: int) -> int:
+    return int(os.environ.get(name) or default)
+
+
+# Caps on an inventory until someone claims it.
+KEYLESS_CLAIM_DAYS = _int_env("KEYLESS_CLAIM_DAYS", 7)
+KEYLESS_MAX_ITEMS = _int_env("KEYLESS_MAX_ITEMS", 200)
+KEYLESS_MAX_LOCATIONS = _int_env("KEYLESS_MAX_LOCATIONS", 100)
+KEYLESS_MAX_TAGS = _int_env("KEYLESS_MAX_TAGS", 200)
+KEYLESS_REQUESTS_PER_MINUTE = _int_env("KEYLESS_REQUESTS_PER_MINUTE", 60)
+# The address comes from a header that can be forged by anyone who reaches the
+# app without going through Cloudflare, hence the site-wide limits as well.
+KEYLESS_CREATIONS_PER_IP_PER_HOUR = _int_env("KEYLESS_CREATIONS_PER_IP_PER_HOUR", 20)
+KEYLESS_CREATIONS_PER_HOUR = _int_env("KEYLESS_CREATIONS_PER_HOUR", 100)
+KEYLESS_MAX_UNCLAIMED = _int_env("KEYLESS_MAX_UNCLAIMED", 500)
+
+# Who may open the site-wide admin page, as comma-separated account emails.
+# Empty by default, which means nobody.
+ADMIN_EMAILS = frozenset(
+    email.strip().lower() for email in os.environ.get("ADMIN_EMAILS", "").split(",") if email.strip()
+)
+
+
+def _optional_int(name: str) -> Optional[int]:
+    value = os.environ.get(name, "").strip()
+    return int(value) if value else None
+
+
+# Limits for a workspace with no plan assigned. Unset means unlimited, which
+# is right for self-hosting; only the hosted product sets these.
+FREE_MAX_MEMBERS = _optional_int("FREE_MAX_MEMBERS")
+FREE_STORAGE_QUOTA_BYTES = _optional_int("FREE_STORAGE_QUOTA_BYTES")

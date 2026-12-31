@@ -8,15 +8,42 @@ built in. Self-host it for free, or use the hosted version.
 
 ![Binventory dashboard](docs/BinventoryHomePage.png)
 
+## Use it from an agent
+
+Binventory has an MCP server at `https://app.binventory.dev/mcp`. An agent can
+connect with no account, start an inventory, and give you a link to keep it.
+
+In Claude Code, the plugin adds the server and two skills (set up an inventory
+from photos or a CSV, and audit one):
+
+```
+claude plugin marketplace add downtime-industries/binventory
+claude plugin install binventory@binventory
+```
+
+Or add only the server:
+
+```
+claude mcp add --scope user --transport http binventory https://app.binventory.dev/mcp
+```
+
+Inventories nobody claims hold up to 200 items and are deleted after 7 days. To
+use one in your own account, on any plan including Free, add a token from the
+app's "agent access" page.
+
+- [Other clients](https://binventory.dev/docs/connect-an-agent): Claude, Cursor, ChatGPT
+- [Tools](https://binventory.dev/docs/mcp-tools) and [all docs](https://binventory.dev/docs)
+- [The plugin](plugins/binventory/README.md), which also installs in Codex
+
 ## Hosted version
 
 Don't want to run your own server? **[binventory.dev](https://binventory.dev)**
 is the managed version of this same project - create a free account and
 start tracking inventory in a minute, no Docker or server required.
 
-- **Free**: 1 member, 2GB storage
-- **Solo / Team / Org** paid tiers add more storage, more members, and MCP
-  agent access - see the pricing page for current plans
+- **Free**: 1 member, 2GB storage, MCP agent access
+- **Solo / Team / Org** paid tiers add more storage and more members - see
+  the pricing page for current plans
 
 The hosted product is billed and operated separately from this repo (see
 "Billing" below) - this codebase itself never talks to Stripe and self-hosting
@@ -127,7 +154,10 @@ Binventory can also be driven by an MCP-compatible agent harness (Claude
 Desktop, Claude.ai, Open WebUI, ChatGPT's connector support, a custom
 harness, etc.) instead of - or alongside - the web UI. The API server
 serves this itself at `https://<your-domain>/mcp` - authenticate with a
-workspace-bound token from the workspace's "MCP Access" page. See the
+workspace-bound token from the workspace's "agent access" page. An agent can
+answer "where is my HDMI cable?" (`find_item`), record a whole shelf from a
+photo or a CSV (`bulk_import`), and move, check out or look through what's
+stored. See the
 "MCP Server" section in [GENERATION.md](GENERATION.md#mcp-server) for the
 tool list and details.
 

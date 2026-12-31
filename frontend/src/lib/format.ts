@@ -14,6 +14,20 @@ export const parseApiDate = (value: string) => new Date(/(Z|[+-]\d\d:?\d\d)$/.te
 export const formatDateTime = (value: string) =>
   parseApiDate(value).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' });
 
+export const formatDate = (value: string) => parseApiDate(value).toLocaleDateString(undefined, { dateStyle: 'medium' });
+
+const BYTE_UNITS = [
+  { name: 'GB', size: 1e9 },
+  { name: 'MB', size: 1e6 },
+  { name: 'KB', size: 1e3 },
+];
+export const byteUnit = (bytes: number) => BYTE_UNITS.find(({ size }) => bytes >= size) ?? BYTE_UNITS[1];
+export const formatBytes = (bytes: number) => {
+  if (bytes === 0) return '0';
+  const { name, size } = byteUnit(bytes);
+  return `${number.format(Number((bytes / size).toFixed(1)))} ${name}`;
+};
+
 export const formatAgo = (value: string) => {
   const minutes = Math.floor((Date.now() - parseApiDate(value).getTime()) / 60000);
   if (minutes < 1) return 'just now';
@@ -22,5 +36,5 @@ export const formatAgo = (value: string) => {
   if (hours < 24) return `${hours} hr ago`;
   const days = Math.floor(hours / 24);
   if (days < 30) return days === 1 ? 'yesterday' : `${days} days ago`;
-  return parseApiDate(value).toLocaleDateString(undefined, { dateStyle: 'medium' });
+  return formatDate(value);
 };

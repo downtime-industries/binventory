@@ -65,6 +65,9 @@ Binventory is a web-based inventory management system designed for home use. It 
    S3_ENDPOINT_URL=http://localhost:9000
    ```
 
+   To open the site-wide admin page at `/admin` (users, workspaces and usage
+   counts, read-only), see "Admin page" below.
+
 5. Run the backend server:
    ```
    cd backend
@@ -111,6 +114,26 @@ Binventory is a web-based inventory management system designed for home use. It 
 - **Photos**: Attach photos to items or locations (local or S3-compatible storage)
 - **Dark Mode**: Toggle between light and dark themes
 
+## Admin page
+
+`/admin` shows who has signed up and how much each workspace stores, as counts
+only. Nobody can open it until you say who may, as comma-separated emails:
+```
+ADMIN_EMAILS=you@example.com
+```
+Sign-up doesn't verify emails, so these addresses can't be registered from the
+sign-up page or through an invitation (they are reported as already taken).
+Create the account yourself, from `backend/`:
+```
+python -m app.create_admin you@example.com
+# or, with Docker Compose:
+docker compose exec -w /app/backend binventory python -m app.create_admin you@example.com
+```
+It asks for a password. If the address already had an account, that account
+becomes the admin, so first make sure it's yours. The admin signs in with that
+email and password: signing in with GitHub doesn't count, even if the GitHub
+account uses the same address.
+
 ## Backups
 
 A complete backup has **two parts** once you've attached any photos - the
@@ -129,6 +152,8 @@ A database-only backup will restore items whose photos resolve to nothing.
 - `POST /api/auth/login`: Log in with email + password
 - `GET /api/auth/login`: GitHub OAuth login (optional secondary login method)
 - `GET /api/auth/callback`: GitHub OAuth callback
+
+- `GET /api/me`: The signed-in account - `{username, email, is_admin}`
 
 ### Workspaces and members
 Every request to items/locations/tags is scoped to a workspace, resolved
@@ -180,11 +205,12 @@ pointing at the endpoints above - there's no separate "list attachments" call.
 ## MCP Server
 
 The same inventory is also exposed as an MCP server for use with a custom
-agent harness, Claude Desktop, or any other MCP client - see the "MCP Server"
+agent harness, Claude Desktop, or any other MCP client, with tools such as
+`find_item`, `add_item`, `bulk_import` and `list_location` - see the "MCP Server"
 section in `GENERATION.md` for the tool list, how to run it, and how
 workspace access is resolved for each transport (a simple env var for the
 self-hosted stdio default; a revocable, workspace-bound bearer token you
-create from the "MCP Access" page for the HTTP transports a hosted,
+create from the "agent access" page for the HTTP transports a hosted,
 multi-workspace deployment uses).
 
 ## Hosted Deployment

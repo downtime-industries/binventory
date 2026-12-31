@@ -34,6 +34,20 @@ services:
       # wrong once the app is reachable at a real domain through the tunnel
       # (used for links and CORS/redirects) - override it here.
       - FRONTEND_URL=${FRONTEND_URL:?}
+      # The free plan as advertised: 1 member, 2GB. Paid plans override these.
+      - FREE_MAX_MEMBERS=${FREE_MAX_MEMBERS:-1}
+      - FREE_STORAGE_QUOTA_BYTES=${FREE_STORAGE_QUOTA_BYTES:-2000000000}
+      - KEYLESS_ENABLED=${KEYLESS_ENABLED:-false}
+      # Passed through only when set; defaults are in backend/app/core/config.py.
+      - KEYLESS_CLAIM_DAYS
+      - KEYLESS_MAX_ITEMS
+      - KEYLESS_MAX_LOCATIONS
+      - KEYLESS_MAX_TAGS
+      - KEYLESS_REQUESTS_PER_MINUTE
+      - KEYLESS_CREATIONS_PER_IP_PER_HOUR
+      - KEYLESS_CREATIONS_PER_HOUR
+      - KEYLESS_MAX_UNCLAIMED
+      - ADMIN_EMAILS=${ADMIN_EMAILS:-}
       - STORAGE_BACKEND=s3
       - S3_BUCKET=binventory
       - S3_ENDPOINT_URL=http://minio:9000

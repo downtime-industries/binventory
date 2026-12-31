@@ -1,0 +1,35 @@
+{
+  "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
+  "name": "dev.binventory/binventory",
+  "title": "Binventory",
+  "description": "Home inventory: find, add, move and check out items by room, container and bin. No signup to start.",
+  "version": "1.0.0",
+  "websiteUrl": "https://binventory.dev/docs",
+  "repository": {
+    "url": "https://github.com/downtime-industries/binventory",
+    "source": "github",
+    "id": "976896478"
+  },
+  "icons": [
+    {
+      "src": "https://binventory.dev/icon.svg",
+      "mimeType": "image/svg+xml",
+      "sizes": ["any"]
+    }
+  ],
+  "remotes": [
+    {
+      "type": "streamable-http",
+      "url": "https://app.binventory.dev/mcp",
+      "headers": [
+        {
+          "name": "Authorization",
+          "description": "Optional. Leave unset to start an inventory without an account. To use an existing account, create a token on the app's agent access page and enter it as: Bearer YOUR_TOKEN",
+          "placeholder": "Bearer YOUR_TOKEN",
+          "isRequired": false,
+          "isSecret": true
+        }
+      ]
+    }
+  ]
+}

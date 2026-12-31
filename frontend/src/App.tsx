@@ -1,6 +1,8 @@
+import { lazy, Suspense } from 'react'
 import { Routes, Route, Navigate } from 'react-router-dom'
 import MainLayout from './layouts/MainLayout'
 import { useWorkspace } from './context/WorkspaceContext'
+import { useMe } from './hooks/useMe'
 
 // Pages
 import DashboardPage from './pages/DashboardPage'
@@ -14,8 +16,23 @@ import NotFoundPage from './pages/NotFoundPage'
 import LoginPage from './pages/LoginPage'
 import RegisterPage from './pages/RegisterPage'
 import InviteAcceptPage from './pages/InviteAcceptPage'
+import ClaimPage from './pages/ClaimPage'
 import MembersPage from './pages/MembersPage'
 import MCPCredentialsPage from './pages/MCPCredentialsPage'
+
+// Only the site's operator can open this, so nobody else downloads it.
+const AdminPage = lazy(() => import('./pages/AdminPage'))
+
+const AdminRoute = () => {
+  const { data: me, isLoading } = useMe();
+  if (isLoading) return <p role="status">loading…</p>;
+  if (!me?.is_admin) return <NotFoundPage />;
+  return (
+    <Suspense fallback={<p role="status">loading…</p>}>
+      <AdminPage />
+    </Suspense>
+  );
+};
 
 // Route protection component
 const ProtectedRoute = ({ children }: { children: JSX.Element }) => {
@@ -55,6 +72,7 @@ function App() {
       <Route path="/login" element={<LoginPage />} />
       <Route path="/register" element={<RegisterPage />} />
       <Route path="/invite/:token" element={<InviteAcceptPage />} />
+      <Route path="/claim/:token" element={<ClaimPage />} />
 
       <Route path="/" element={
         <ProtectedRoute>
@@ -72,6 +90,7 @@ function App() {
         <Route path="checked-out" element={<CheckedOutPage />} />
         <Route path="members" element={<MembersPage />} />
         <Route path="mcp-access" element={<MCPCredentialsPage />} />
+        <Route path="admin" element={<AdminRoute />} />
         <Route path="*" element={<NotFoundPage />} />
       </Route>
     </Routes>

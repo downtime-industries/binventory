@@ -1,0 +1,8 @@
+{
+  "mcpServers": {
+    "binventory": {
+      "type": "http",
+      "url": "https://app.binventory.dev/mcp"
+    }
+  }
+}

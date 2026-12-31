@@ -11,13 +11,16 @@ from mcp.server.transport_security import TransportSecuritySettings
 from starlette.middleware.sessions import SessionMiddleware
 
 from .auth.oauth import router as auth_router
+from .core import config
 from .core.config import FRONTEND_URL, SECRET_KEY
-from .database import init_db
-from .mcp_server import MCPTokenAuthMiddleware
+from .database import AsyncSessionLocal, init_db
+from .mcp_server import BodyLimitMiddleware, MCPTokenAuthMiddleware
 from .mcp_server import mcp as mcp_server
 from .routes import (
+    admin_router,
     attachments_router,
     auth_password_router,
+    claims_router,
     internal_router,
     items_router,
     locations_router,
@@ -26,6 +29,7 @@ from .routes import (
     tags_router,
     workspaces_router,
 )
+from .services import keyless
 
 # Mounted below at /mcp so the MCP HTTP transport rides the same process,
 # port, and Cloudflare Tunnel route as the REST API - no separate
@@ -54,6 +58,8 @@ async def lifespan(app: FastAPI):
     async with AsyncExitStack() as stack:
         await stack.enter_async_context(mcp_server.session_manager.run())
         await init_db()
+        if config.KEYLESS_ENABLED:
+            await stack.enter_async_context(keyless.expiry_task(AsyncSessionLocal))
         yield
 
 
@@ -75,8 +81,10 @@ app.include_router(locations_router, prefix="/api", tags=["Locations"])
 app.include_router(tags_router, prefix="/api", tags=["Tags"])
 app.include_router(workspaces_router, prefix="/api", tags=["Workspaces"])
 app.include_router(memberships_router, prefix="/api", tags=["Members"])
+app.include_router(claims_router, prefix="/api", tags=["Claims"])
 app.include_router(attachments_router, prefix="/api", tags=["Attachments"])
 app.include_router(mcp_credentials_router, prefix="/api", tags=["MCP Credentials"])
+app.include_router(admin_router, prefix="/api", tags=["Admin"])
 app.include_router(internal_router, prefix="/api", tags=["Internal"])
 app.include_router(auth_router, prefix="/api/auth", tags=["Auth"])
 app.include_router(auth_password_router, prefix="/api/auth", tags=["Auth"])
@@ -110,7 +118,7 @@ class _RewritePathASGI:
 # a GET) before it ever reaches the MCP app. Registered twice, at "/mcp"
 # (exact) and "/mcp/" (prefix via Mount, also covers deeper paths) - see
 # _RewritePathASGI above for why the exact-path registration is needed too.
-_mcp_authed_app = MCPTokenAuthMiddleware(mcp_http_app)
+_mcp_authed_app = BodyLimitMiddleware(MCPTokenAuthMiddleware(mcp_http_app))
 app.add_route("/mcp", _RewritePathASGI(_mcp_authed_app))
 app.mount("/mcp", _mcp_authed_app)
 
@@ -128,6 +136,10 @@ if static_root is not None:
 
     @app.get("/{path:path}", include_in_schema=False)
     async def serve_frontend(path: str):
+        # An unknown API route is a 404, not a page. It also has to look the
+        # same as what auth/admin.py returns.
+        if path.startswith("api/"):
+            raise HTTPException(status_code=404)
         index_path = static_root / "index.html"
         # Resolve first, then require the result to still be inside
         # static_root - a bare string join here previously let a path like
