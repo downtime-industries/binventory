@@ -33,6 +33,8 @@ import type {
   TagDetail,
   TagWithCount,
   TwoFactorSetup,
+  ReportOptions,
+  ReportSummary,
 } from '../types';
 
 const API_URL = import.meta.env.VITE_API_URL || '/api';
@@ -249,6 +251,27 @@ export const autofillAPI = {
   fromLink: async (url: string): Promise<AutofillResult> => {
     const response = await api.post('/autofill', { url });
     return response.data;
+  },
+};
+
+// Insurance report API
+export const reportAPI = {
+  getSummary: async (): Promise<ReportSummary> => {
+    const response = await api.get('/report');
+    return response.data;
+  },
+
+  create: async (options: ReportOptions): Promise<Blob> => {
+    try {
+      const response = await api.post('/report', options, { responseType: 'blob' });
+      return response.data;
+    } catch (err: any) {
+      // The reason for a failure arrives as a blob too.
+      if (err?.response?.data instanceof Blob) {
+        err.response.data = await err.response.data.text().then(JSON.parse).catch(() => null);
+      }
+      throw err;
+    }
   },
 };
 

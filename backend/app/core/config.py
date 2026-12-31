@@ -122,6 +122,8 @@ def _optional_int(name: str) -> Optional[int]:
 FREE_MAX_MEMBERS = _optional_int("FREE_MAX_MEMBERS")
 FREE_STORAGE_QUOTA_BYTES = _optional_int("FREE_STORAGE_QUOTA_BYTES")
 FREE_AUTOFILL_MONTHLY_LIMIT = _optional_int("FREE_AUTOFILL_MONTHLY_LIMIT")
+# Whether the insurance report has photos in it.
+FREE_REPORT_PHOTOS = os.environ.get("FREE_REPORT_PHOTOS", "true").strip().lower() != "false"
 
 # Fills in an item from a product link (services/autofill.py). Firecrawl
 # fetches the page; without its key the feature is off and hidden.

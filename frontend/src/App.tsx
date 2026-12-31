@@ -12,6 +12,7 @@ import LocationPage from './pages/LocationPage'
 import TagsPage from './pages/TagsPage'
 import TagPage from './pages/TagPage'
 import CheckedOutPage from './pages/CheckedOutPage'
+import ReportPage from './pages/ReportPage'
 import NotFoundPage from './pages/NotFoundPage'
 import LoginPage from './pages/LoginPage'
 import RegisterPage from './pages/RegisterPage'
@@ -105,6 +106,7 @@ function App() {
         <Route path="containers/:id" element={<LocationPage />} />
         <Route path="bins/:id" element={<LocationPage />} />
         <Route path="checked-out" element={<CheckedOutPage />} />
+        <Route path="report" element={<ReportPage />} />
         <Route path="members" element={<MembersPage />} />
         <Route path="mcp-access" element={<MCPCredentialsPage />} />
         <Route path="account" element={<AccountPage />} />

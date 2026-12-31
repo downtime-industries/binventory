@@ -18,6 +18,8 @@ class EffectiveEntitlements:
     mcp_enabled: bool
     storage_quota_bytes: Optional[int]
     autofill_monthly_limit: Optional[int] = None
+    # Photos in the insurance report. Every plan has them; the free one may not.
+    report_photos: bool = True
 
 
 UNLIMITED = EffectiveEntitlements(
@@ -27,7 +29,7 @@ UNLIMITED = EffectiveEntitlements(
 
 def _without_a_plan() -> EffectiveEntitlements:
     limits = (config.FREE_MAX_MEMBERS, config.FREE_STORAGE_QUOTA_BYTES, config.FREE_AUTOFILL_MONTHLY_LIMIT)
-    if all(limit is None for limit in limits):
+    if all(limit is None for limit in limits) and config.FREE_REPORT_PHOTOS:
         return UNLIMITED
     return EffectiveEntitlements(
         plan_name="free",
@@ -35,6 +37,7 @@ def _without_a_plan() -> EffectiveEntitlements:
         mcp_enabled=True,
         storage_quota_bytes=config.FREE_STORAGE_QUOTA_BYTES,
         autofill_monthly_limit=config.FREE_AUTOFILL_MONTHLY_LIMIT,
+        report_photos=config.FREE_REPORT_PHOTOS,
     )
 
 

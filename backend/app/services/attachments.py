@@ -1,3 +1,5 @@
+import asyncio
+import logging
 import secrets
 from typing import Optional
 
@@ -10,6 +12,8 @@ from ..models import Attachment
 from ..schemas import AttachmentOut
 from ..storage import get_storage_backend
 from .entitlements import EntitlementLimitError, get_effective_entitlements
+
+logger = logging.getLogger(__name__)
 
 _EXTENSION_BY_CONTENT_TYPE = {
     "image/jpeg": ".jpg",
@@ -136,6 +140,24 @@ async def get_attachment_bytes(attachment: Attachment, thumbnail: bool = False) 
     backend = get_storage_backend()
     key = attachment.thumbnail_storage_key if thumbnail else attachment.storage_key
     return await backend.get(key)
+
+
+async def read_files(keys: list[str]) -> dict[str, bytes]:
+    """Many stored files at once, by storage key. One that can't be read is
+    left out."""
+    backend = get_storage_backend()
+    slots = asyncio.Semaphore(8)
+
+    async def read(key: str) -> Optional[bytes]:
+        async with slots:
+            try:
+                return await backend.get(key)
+            except Exception:
+                logger.warning("Stored file %s couldn't be read", key, exc_info=True)
+                return None
+
+    found = await asyncio.gather(*(read(key) for key in keys))
+    return {key: data for key, data in zip(keys, found) if data is not None}
 
 
 async def delete_attachment(session: AsyncSession, workspace_id: int, attachment_id: int) -> bool:
