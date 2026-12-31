@@ -11,6 +11,8 @@ from .base import Base
 class MembershipRole(str, enum.Enum):
     owner = "owner"
     member = "member"
+    # Can look around, take things and bring them back. Nothing else.
+    borrower = "borrower"
 
 
 class Workspace(Base):
@@ -23,6 +25,11 @@ class Workspace(Base):
     id: Mapped[int] = mapped_column(primary_key=True)
     name: Mapped[str] = mapped_column(String, nullable=False)
     created_at: Mapped[datetime] = mapped_column(DateTime, server_default=func.now())
+
+    # How many days things are lent for. Null means no due date by default.
+    loan_days: Mapped[Optional[int]] = mapped_column(nullable=True)
+    # The end of the link anyone can join with as a borrower. Null when it's off.
+    join_token: Mapped[Optional[str]] = mapped_column(String, nullable=True, unique=True)
 
     memberships: Mapped[list["Membership"]] = relationship(
         back_populates="workspace", cascade="all, delete-orphan"
@@ -68,6 +75,9 @@ class Membership(Base):
     role: Mapped[MembershipRole] = mapped_column(
         Enum(MembershipRole), nullable=False, default=MembershipRole.member
     )
+
+    # What this person is called here, shown on loans. Null means their username.
+    name: Mapped[Optional[str]] = mapped_column(String, nullable=True)
 
     user: Mapped["User"] = relationship(back_populates="memberships")
     workspace: Mapped["Workspace"] = relationship(back_populates="memberships")

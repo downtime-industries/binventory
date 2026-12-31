@@ -8,7 +8,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from .. import services
 from ..auth import oauth_clients
 from ..auth.oauth import get_current_user
-from ..auth.workspace import get_current_user_id, get_current_workspace
+from ..auth.workspace import Access, get_access, get_current_user_id
 from ..database import get_session
 from ..schemas import ConnectApproval, ConnectedAppOut, ConnectReply, ConnectRequestOut
 from .oauth_server import read_request, reply_url
@@ -70,7 +70,7 @@ async def approve_request(
 
 @router.get("/connected-apps", response_model=list[ConnectedAppOut])
 async def list_connected_apps(
-    workspace_id: int = Depends(get_current_workspace),
+    access: Access = Depends(get_access),
     user_id: int = Depends(get_current_user_id),
     session: AsyncSession = Depends(get_session),
 ):
@@ -83,17 +83,17 @@ async def list_connected_apps(
             connected_at=app.connected_at,
             last_used_at=app.last_used_at,
         )
-        for app, username in await services.connected_apps.list_apps(session, user_id, workspace_id)
+        for app, username in await services.connected_apps.list_apps(session, user_id, access.workspace_id)
     ]
 
 
 @router.delete("/connected-apps/{app_id}")
 async def disconnect_app(
     app_id: int,
-    workspace_id: int = Depends(get_current_workspace),
+    access: Access = Depends(get_access),
     user_id: int = Depends(get_current_user_id),
     session: AsyncSession = Depends(get_session),
 ):
-    if not await services.connected_apps.disconnect(session, user_id, workspace_id, app_id):
+    if not await services.connected_apps.disconnect(session, user_id, access.workspace_id, app_id):
         raise HTTPException(status_code=404, detail="Connected app not found")
     return {"message": "App disconnected"}

@@ -48,6 +48,8 @@ export const PeoplePictogram = draw(
 
 export const PersonPictogram = draw(<path d="M4.5 29a11.5 11.5 0 0 1 23 0z" />, <circle cx="16" cy="9" r="6" />);
 
+export const DeskPictogram = draw(<path d="M5.5 2.5h21v19h-21zM13 21.5v5M19 21.5v5M8.5 29.5v-3h15v3" />, <path d="M11 7h4v4h-4zM17 7h4v4h-4zM11 13h4v4h-4z" />);
+
 export const ChipPictogram = draw(
   <path d="M7.5 7.5h17v17h-17zM12 7.5v-5M20 7.5v-5M12 29.5v-5M20 29.5v-5M7.5 12h-5M7.5 20h-5M29.5 12h-5M29.5 20h-5" />,
   <path d="M12.5 12.5h7v7h-7z" />

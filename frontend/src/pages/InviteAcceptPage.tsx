@@ -11,6 +11,7 @@ const InviteAcceptPage = () => {
   const [preview, setPreview] = useState<InvitationPreview | null>(null);
   const [isLoading, setIsLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
+  const [name, setName] = useState('');
   const [password, setPassword] = useState('');
   const [submitError, setSubmitError] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -25,12 +26,12 @@ const InviteAcceptPage = () => {
       .finally(() => setIsLoading(false));
   }, [token]);
 
-  const handleAccept = async (e?: React.FormEvent) => {
-    e?.preventDefault();
+  const handleAccept = async (e: React.FormEvent) => {
+    e.preventDefault();
     setSubmitError(null);
     setIsSubmitting(true);
     try {
-      await invitationsAPI.accept(token, isLoggedIn ? undefined : password);
+      await invitationsAPI.accept(token, name, isLoggedIn ? undefined : password);
       // Full reload so WorkspaceContext re-fetches memberships including
       // the one just joined - it only fetches once on initial app load.
       window.location.href = '/';
@@ -52,10 +53,25 @@ const InviteAcceptPage = () => {
     );
   }
 
+  const nameField = (
+    <TextField
+      id="name"
+      label="your name"
+      autoComplete="name"
+      maxLength={100}
+      required={preview.role === 'borrower'}
+      hint="Shown to the people who run this when you borrow something."
+      value={name}
+      onChange={(e) => setName(e.target.value)}
+    />
+  );
+
   return (
     <AuthLayout
       title={`Join ${preview.workspace_name}`}
-      description={`You've been invited as ${preview.role === 'owner' ? 'an owner' : 'a member'}, for ${preview.email}.`}
+      description={`You've been invited as ${preview.role === 'owner' ? 'an owner' : `a ${preview.role}`}, for ${preview.email}.${
+        preview.role === 'borrower' ? ' You can look around, check things out and bring them back.' : ''
+      }`}
     >
       {submitError && (
         <div className="mb-4">
@@ -64,9 +80,12 @@ const InviteAcceptPage = () => {
       )}
 
       {isLoggedIn ? (
-        <Button variant="primary" onClick={() => handleAccept()} disabled={isSubmitting} className="w-full">
-          {isSubmitting ? 'joining…' : 'join workspace'}
-        </Button>
+        <form onSubmit={handleAccept} className="space-y-4">
+          {nameField}
+          <Button type="submit" variant="primary" disabled={isSubmitting} className="w-full">
+            {isSubmitting ? 'joining…' : 'join workspace'}
+          </Button>
+        </form>
       ) : preview.account_exists ? (
         <p className="text-muted">
           You already have an account for this email.{' '}
@@ -77,6 +96,7 @@ const InviteAcceptPage = () => {
         </p>
       ) : (
         <form onSubmit={handleAccept} className="space-y-4">
+          {nameField}
           <TextField
             id="password"
             label="choose a password"

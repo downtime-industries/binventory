@@ -1,7 +1,8 @@
 import { useEffect, useState } from 'react';
-import { useNavigate, useSearchParams } from 'react-router-dom';
+import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { PencilIcon } from '@heroicons/react/24/outline';
 import { useItem, useDeleteItem, useCheckOutItem } from '../../hooks/useItems';
+import { useRole } from '../../hooks/useRole';
 import { useToast } from '../../context/ToastContext';
 import { errorMessage } from '../../lib/errors';
 import { formatDateTime, formatDay, formatMoney, formatNumber } from '../../lib/format';
@@ -11,7 +12,9 @@ import { OutPictogram } from '../common/Pictograms';
 import PlacePath from '../common/PlacePath';
 import TagBadge from '../common/TagBadge';
 import { Button, ConfirmButton, ErrorState, Modal, Readouts, SkeletonRows } from '../ui';
-import CheckInPanel from './CheckInPanel';
+import { LendForm, TakeForm } from './CheckOutForm';
+import LoanHistory from './LoanHistory';
+import LoansPanel from './LoansPanel';
 import ItemForm from './ItemForm';
 
 const Fact = ({ label, children }: { label: string; children: React.ReactNode }) => (
@@ -29,7 +32,9 @@ const ItemDetailModal = () => {
   const showToast = useToast();
   const { closeLink } = useOverlayLinks();
 
+  const { isBorrower } = useRole();
   const [isEditing, setIsEditing] = useState(false);
+  const [taking, setTaking] = useState<'self' | 'lend' | null>(null);
   const [lightboxUrl, setLightboxUrl] = useState<string | null>(null);
 
   const { data: item, isError, refetch } = useItem(itemId);
@@ -40,6 +45,7 @@ const ItemDetailModal = () => {
 
   useEffect(() => {
     setIsEditing(false);
+    setTaking(null);
     setLightboxUrl(null);
     resetDelete();
     resetCheckOut();
@@ -63,6 +69,7 @@ const ItemDetailModal = () => {
     });
   };
 
+  const canTake = !!item?.available && !taking;
   const actionError = deleteMutation.error || checkOutMutation.error;
 
   return (
@@ -73,12 +80,31 @@ const ItemDetailModal = () => {
         <>
           <div className="space-y-6 p-5">
             {item.checked_out_at ? (
-              <CheckInPanel item={item} />
-            ) : (
               <p className="text-title">
-                <PlacePath place={item.location} />
+                {item.checked_out_from ? (
+                  <>
+                    belongs in <PlacePath place={item.checked_out_from} />
+                  </>
+                ) : (
+                  'checked out, and it had no place'
+                )}
               </p>
+            ) : (
+              <div>
+                <p className="text-title">
+                  <PlacePath place={item.location} />
+                </p>
+                {item.loans.length > 0 && (
+                  <p className="mt-1 text-sm text-muted">
+                    {formatNumber(item.available)} of {formatNumber(item.quantity)} here
+                  </p>
+                )}
+              </div>
             )}
+
+            {taking === 'self' && <TakeForm item={item} onDone={() => setTaking(null)} />}
+            {taking === 'lend' && <LendForm item={item} onDone={() => setTaking(null)} />}
+            <LoansPanel item={item} />
 
             {item.attachments.length > 0 && (
               <div className="flex flex-wrap gap-2">
@@ -115,7 +141,7 @@ const ItemDetailModal = () => {
             />
 
             <dl className="grid gap-5 sm:grid-cols-2">
-              {!item.cost && <Fact label="cost each">not set</Fact>}
+              {!item.cost && !isBorrower && <Fact label="cost each">not set</Fact>}
               {item.brand && <Fact label="brand">{item.brand}</Fact>}
               {item.model && <Fact label="model">{item.model}</Fact>}
               {item.serial_number && <Fact label="serial number">{item.serial_number}</Fact>}
@@ -144,25 +170,40 @@ const ItemDetailModal = () => {
                 ))}
               </div>
             )}
+
+            {!isBorrower && (
+              <Link to={`/labels?show=items&for=${item.id}`} className="link inline-block text-sm">
+                print a QR label
+              </Link>
+            )}
+
+            {!isBorrower && <LoanHistory itemId={item.id} />}
           </div>
 
-          <div className="flex flex-wrap items-center gap-2 border-t px-5 py-4">
-            <ConfirmButton
-              confirmLabel="press again to delete"
-              onConfirm={handleDelete}
-              disabled={deleteMutation.isLoading}
-              className="-ml-4 mr-auto"
-            >
-              {deleteMutation.isLoading ? 'deleting…' : 'delete'}
-            </ConfirmButton>
-            <Button icon={PencilIcon} onClick={() => setIsEditing(true)}>
-              edit
-            </Button>
-            {!item.checked_out_at && (
+          <div className="flex flex-wrap items-center gap-2 border-t px-5 py-4 empty:hidden">
+            {!isBorrower && (
+              <>
+                <ConfirmButton
+                  confirmLabel="press again to delete"
+                  onConfirm={handleDelete}
+                  disabled={deleteMutation.isLoading}
+                  className="-ml-4 mr-auto"
+                >
+                  {deleteMutation.isLoading ? 'deleting…' : 'delete'}
+                </ConfirmButton>
+                <Button icon={PencilIcon} onClick={() => setIsEditing(true)}>
+                  edit
+                </Button>
+                {canTake && <Button onClick={() => setTaking('lend')}>lend to someone</Button>}
+              </>
+            )}
+            {canTake && (
               <Button
                 variant="primary"
                 icon={OutPictogram}
-                onClick={() => checkOutMutation.mutate(item.id)}
+                onClick={() =>
+                  item.available > 1 ? setTaking('self') : checkOutMutation.mutate({ id: item.id, data: { quantity: 1 } })
+                }
                 disabled={checkOutMutation.isLoading}
               >
                 {checkOutMutation.isLoading ? 'checking out…' : 'check out'}

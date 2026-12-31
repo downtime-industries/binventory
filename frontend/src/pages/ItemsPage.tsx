@@ -4,6 +4,7 @@ import ItemList from '../components/items/ItemList';
 import { Button, ButtonLink, EmptyState, PageHeader } from '../components/ui';
 import { useItems } from '../hooks/useItems';
 import { useLocationById } from '../hooks/useLocationDetail';
+import { useRole } from '../hooks/useRole';
 import { plural } from '../lib/format';
 import { useOverlayLinks } from '../lib/links';
 import type { ItemSort } from '../types';
@@ -21,6 +22,7 @@ const SORTS: Record<ItemSort, string> = {
 const ItemsPage = () => {
   const [params, setParams] = useSearchParams();
   const { newItemLink } = useOverlayLinks();
+  const { isBorrower } = useRole();
 
   const search = params.get('search') || undefined;
   const tag = params.get('tag') || undefined;
@@ -61,16 +63,21 @@ const ItemsPage = () => {
       <PageHeader
         title="items"
         action={
-          <label className="flex items-center gap-3 text-sm text-muted">
-            <span className="whitespace-nowrap">sort by</span>
-            <select value={sort} onChange={(e) => setParam('sort', e.target.value)} className="input">
-              {Object.entries(SORTS).map(([value, label]) => (
-                <option key={value} value={value}>
-                  {label}
-                </option>
-              ))}
-            </select>
-          </label>
+          <div className="flex flex-wrap items-center gap-4">
+            {!isBorrower && <ButtonLink to="/labels?show=items">print QR labels</ButtonLink>}
+            <label className="flex items-center gap-3 text-sm text-muted">
+              <span className="whitespace-nowrap">sort by</span>
+              <select value={sort} onChange={(e) => setParam('sort', e.target.value)} className="input">
+                {Object.entries(SORTS)
+                  .filter(([value]) => !isBorrower || value !== 'value')
+                  .map(([value, label]) => (
+                  <option key={value} value={value}>
+                    {label}
+                  </option>
+                ))}
+              </select>
+            </label>
+          </div>
         }
       />
 
@@ -113,9 +120,11 @@ const ItemsPage = () => {
             <EmptyState
               title="No items yet"
               action={
-                <ButtonLink to={newItemLink()} variant="primary">
-                  add item
-                </ButtonLink>
+                !isBorrower && (
+                  <ButtonLink to={newItemLink()} variant="primary">
+                    add item
+                  </ButtonLink>
+                )
               }
             />
           )

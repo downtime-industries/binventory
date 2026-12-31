@@ -289,7 +289,12 @@ async def get_location_detail(
     descendant_ids = await get_descendant_ids(session, workspace_id, location.id)
     items_stmt = (
         select(Item)
-        .options(selectinload(Item.location), selectinload(Item.tags))
+        .options(
+            selectinload(Item.location),
+            selectinload(Item.checked_out_from_location),
+            selectinload(Item.tags),
+            selectinload(Item.open_loans),
+        )
         .where(Item.workspace_id == workspace_id, Item.location_id.in_(descendant_ids))
         .order_by(Item.name)
     )

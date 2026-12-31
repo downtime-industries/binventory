@@ -5,6 +5,7 @@ from typing import Annotated, List, Literal, Optional, Union
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 from .attachment import AttachmentOut
+from .loan import LoanOut
 from .location import LocationBreadcrumb
 from .tag import TagRef
 
@@ -110,6 +111,10 @@ class ItemOut(BaseModel):
     # None whenever the item isn't currently checked out. check_in_item
     # defaults to this when the caller doesn't specify a destination.
     checked_out_from: Optional[LocationBreadcrumb] = None
+    # Who has some or all of it, oldest first, and how many are left here.
+    # checked_out_at is only set once none are.
+    loans: List[LoanOut] = []
+    available: int = 0
 
     model_config = ConfigDict(from_attributes=True)
 
@@ -122,6 +127,10 @@ class ItemCheckIn(BaseModel):
     area: Optional[str] = None
     container: Optional[str] = None
     bin: Optional[str] = None
+    # Whose are back, when more than one loan is open, and how many of them.
+    # Left out, it's the only loan there is, and all of it.
+    loan_id: Optional[Annotated[int, Field(ge=1, le=2**31 - 1)]] = None
+    quantity: Optional[Annotated[int, Field(ge=1, le=2**31 - 1)]] = None
 
 
 class SearchResult(BaseModel):
@@ -136,6 +145,7 @@ class InventoryStats(BaseModel):
     total_quantity: int
     # Sum of quantity * cost, i.e. `cost` is treated as a per-unit price.
     total_value: float
+    # Loans that haven't come back.
     checked_out_count: int
     # Items with no location that aren't checked out - i.e. never put away,
     # as opposed to deliberately in use.

@@ -1,14 +1,14 @@
-from datetime import datetime
+from datetime import date, datetime
 from typing import Optional
 
-from sqlalchemy import and_, case, func, or_, select, text
+from sqlalchemy import and_, case, func, or_, select, text, update
 from sqlalchemy.exc import OperationalError
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
-from ..models import Item, Location, LocationType, Tag, item_tags
+from ..models import Item, Loan, Location, LocationType, Tag, item_tags
 from ..schemas import InventoryStats, ItemCreate, ItemOut, ItemSort, ItemUpdate, TagRef
-from . import keyless
+from . import keyless, lending, webhooks
 from .attachments import delete_files, list_attachments_for_item, to_attachment_out
 from .locations import (
     get_breadcrumb,
@@ -41,6 +41,7 @@ def _item_query(workspace_id: int):
             selectinload(Item.location),
             selectinload(Item.checked_out_from_location),
             selectinload(Item.tags),
+            selectinload(Item.open_loans),
         )
         .where(Item.workspace_id == workspace_id)
     )
@@ -49,6 +50,44 @@ def _item_query(workspace_id: int):
 async def _fetch_item(session: AsyncSession, workspace_id: int, item_id: int) -> Optional[Item]:
     stmt = _item_query(workspace_id).where(Item.id == item_id)
     return (await session.execute(stmt)).scalar_one_or_none()
+
+
+async def _lock_item(session: AsyncSession, workspace_id: int, item_id: int) -> Optional[Item]:
+    """For changes that depend on how many are lent out, so that two people
+    can't both take the last one. Writing to the row first holds off any other
+    such change until this one commits, on SQLite as well as Postgres."""
+    stmt = update(Item).where(Item.id == item_id, Item.workspace_id == workspace_id).values(quantity=Item.quantity)
+    await session.execute(stmt.execution_options(synchronize_session=False))
+    stmt = _item_query(workspace_id).where(Item.id == item_id).execution_options(populate_existing=True)
+    return (await session.execute(stmt)).scalar_one_or_none()
+
+
+def _lent(loans: list[Loan]) -> int:
+    return sum(loan.quantity for loan in loans if loan.returned_at is None)
+
+
+def _available(item: Item, loans: list[Loan]) -> int:
+    return max(0, item.quantity - _lent(loans))
+
+
+def _settle(item: Item, loans: list[Loan]) -> None:
+    """Takes the item out of its place once all of it is lent, and puts it back
+    there as soon as some of it isn't."""
+    if _lent(loans) and not _available(item, loans):
+        if item.checked_out_at is None:
+            item.checked_out_from_location = item.location
+            item.location = None
+            item.checked_out_at = datetime.utcnow()
+    elif item.checked_out_at is not None:
+        _put_in(item, item.checked_out_from_location)
+
+
+def _put_in(item: Item, location: Optional[Location]) -> None:
+    # Assigning the relationships (not just the ids) keeps the already-loaded
+    # attributes right for to_item_out.
+    item.location = location
+    item.checked_out_from_location = None
+    item.checked_out_at = None
 
 
 async def to_item_out(session: AsyncSession, item: Item) -> ItemOut:
@@ -74,6 +113,8 @@ async def to_item_out(session: AsyncSession, item: Item) -> ItemOut:
         attachments=[to_attachment_out(a) for a in attachments],
         checked_out_at=item.checked_out_at,
         checked_out_from=checked_out_from,
+        loans=[lending.to_loan_out(loan) for loan in item.open_loans],
+        available=_available(item, item.open_loans),
     )
 
 
@@ -204,7 +245,6 @@ async def list_items(
 
 
 async def get_inventory_stats(session: AsyncSession, workspace_id: int) -> InventoryStats:
-    in_use = Item.checked_out_at.is_not(None)
     unplaced = and_(Item.location_id.is_(None), Item.checked_out_at.is_(None))
     row = (
         await session.execute(
@@ -212,12 +252,12 @@ async def get_inventory_stats(session: AsyncSession, workspace_id: int) -> Inven
                 func.count(Item.id).label("item_count"),
                 func.coalesce(func.sum(Item.quantity), 0).label("total_quantity"),
                 func.coalesce(func.sum(Item.quantity * Item.cost), 0.0).label("total_value"),
-                func.coalesce(func.sum(case((in_use, 1), else_=0)), 0).label("checked_out_count"),
                 func.coalesce(func.sum(case((unplaced, 1), else_=0)), 0).label("unplaced_count"),
             ).where(Item.workspace_id == workspace_id)
         )
     ).one()
-    return InventoryStats(**row._mapping)
+    out = await lending.count_open_loans(session, workspace_id)
+    return InventoryStats(**row._mapping, checked_out_count=out)
 
 
 async def get_item(session: AsyncSession, workspace_id: int, item_id: int) -> Optional[ItemOut]:
@@ -273,9 +313,23 @@ async def create_item(
         await record_recent_location(session, user_id, workspace_id, location.id)
 
     # A bulk import adds many items and commits once, so it's all or nothing.
-    await (session.commit() if commit else session.flush())
+    return await _save(session, item, "item.created", commit=commit)
 
-    return await to_item_out(session, item)
+
+async def _save(
+    session: AsyncSession, item: Item, event: str, loan: Optional[Loan] = None, commit: bool = True
+) -> ItemOut:
+    """Writes the item, and tells the workspace's webhooks, together."""
+    await session.flush()
+    # `updated_at` is a server-side onupdate value - SQLAlchemy expires it
+    # after the UPDATE flush, so it must be re-fetched with an explicit
+    # (awaited) refresh rather than touched via implicit lazy-load.
+    await session.refresh(item, attribute_names=["updated_at", "open_loans"])
+    out = await to_item_out(session, item)
+    await webhooks.queue(session, item.workspace_id, event, out, loan and lending.to_loan_out(loan))
+    if commit:
+        await session.commit()
+    return out
 
 
 def _override_name(new_value: Optional[str], current_ref) -> Optional[str]:
@@ -289,9 +343,15 @@ def _override_name(new_value: Optional[str], current_ref) -> Optional[str]:
 async def update_item(
     session: AsyncSession, workspace_id: int, item_id: int, data: ItemUpdate
 ) -> Optional[ItemOut]:
-    item = await _fetch_item(session, workspace_id, item_id)
+    item = await _lock_item(session, workspace_id, item_id)
     if item is None:
         return None
+    loans = await lending.get_open_loans(session, workspace_id, item_id)
+    moving = data.area is not None or data.container is not None or data.bin is not None
+    if data.quantity is not None and data.quantity != item.quantity and data.quantity < _lent(loans):
+        raise ItemError(f"{_lent(loans)} of these are checked out, so there can't be fewer than that")
+    if moving and item.checked_out_at is not None and len(loans) > 1:
+        raise ItemError("These are checked out by more than one person. Check them in first.")
     await keyless.check_capacity(session, workspace_id, texts=_texts(data))
 
     if data.name is not None:
@@ -309,7 +369,8 @@ async def update_item(
         if value is not None:
             setattr(item, field, value or None)
 
-    if data.area is not None or data.container is not None or data.bin is not None:
+    ended = None
+    if moving:
         # A checked-out item has no current location - fall back to where it
         # was checked out from instead, so e.g. passing just bin="Bin 5" to
         # edit a checked-out item's destination keeps its recorded
@@ -321,15 +382,13 @@ async def update_item(
         bin_name = _override_name(data.bin, current.bin if current else None)
 
         new_location = await resolve_location_chain(session, workspace_id, area_name, container_name, bin_name)
-        # Assigning the relationship (not just location_id) keeps the
-        # already-loaded `location` attribute in sync for the to_item_out
-        # call below - setting only the FK would leave it pointing at the
-        # stale, previously-loaded Location object.
-        item.location = new_location
-        # Explicitly (re)assigning a location is itself a check-in - an
-        # item can't simultaneously have a real location and be "out".
-        item.checked_out_from_location = None
-        item.checked_out_at = None
+        if item.checked_out_at is not None:
+            # Explicitly (re)assigning a location is itself a check-in - an
+            # item can't simultaneously have a real location and be "out".
+            for loan in loans:
+                ended = lending.end_loan(session, item, loan)
+        _put_in(item, new_location)
+    _settle(item, loans)
 
     if data.tags is not None:
         item.tags.clear()
@@ -337,33 +396,34 @@ async def update_item(
             tag = await get_or_create_tag(session, workspace_id, tag_name)
             item.tags.append(tag)
 
-    await session.commit()
-    # `updated_at` is a server-side onupdate value - SQLAlchemy expires it
-    # after the UPDATE flush, so it must be re-fetched with an explicit
-    # (awaited) refresh rather than touched via implicit lazy-load.
-    await session.refresh(item, attribute_names=["updated_at"])
-
-    return await to_item_out(session, item)
+    return await _save(session, item, "item.returned" if ended else "item.updated", ended)
 
 
-async def check_out_item(session: AsyncSession, workspace_id: int, item_id: int) -> Optional[ItemOut]:
-    """Unassign an item from its bin because it's being taken to use,
-    remembering exactly where it came from (any level - area, container, or
-    bin) so check_in_item can put it back there by default."""
-    item = await _fetch_item(session, workspace_id, item_id)
+async def check_out_item(
+    session: AsyncSession,
+    workspace_id: int,
+    item_id: int,
+    borrower: lending.Borrower = lending.Borrower(),
+    due_on: Optional[date] = None,
+    quantity: Optional[int] = None,
+) -> Optional[ItemOut]:
+    """Lend out some of an item, or all that's left. Once none are left it's
+    taken out of its place, remembering exactly where that was (any level -
+    area, container, or bin) so check_in_item can put it back there."""
+    lending.check_due_on(due_on)
+    item = await _lock_item(session, workspace_id, item_id)
     if item is None:
         return None
-    if item.checked_out_at is not None:
-        raise ItemError("Item is already checked out")
+    loans = await lending.get_open_loans(session, workspace_id, item_id)
+    available = _available(item, loans)
+    if not available:
+        raise ItemError("Item is already checked out" if loans else "There are none left to check out")
+    if quantity is not None and quantity > available:
+        raise ItemError(f"There {'is' if available == 1 else 'are'} only {available} left")
 
-    item.checked_out_from_location = item.location
-    item.location = None
-    item.checked_out_at = datetime.utcnow()
-
-    await session.commit()
-    await session.refresh(item, attribute_names=["updated_at"])
-
-    return await to_item_out(session, item)
+    loan = lending.start_loan(session, item, borrower, due_on, quantity or available)
+    _settle(item, [*loans, loan])
+    return await _save(session, item, "item.checked_out", loan)
 
 
 async def check_in_item(
@@ -373,44 +433,72 @@ async def check_in_item(
     area: Optional[str] = None,
     container: Optional[str] = None,
     bin: Optional[str] = None,
+    only_from_user_id: Optional[int] = None,
+    loan_id: Optional[int] = None,
+    quantity: Optional[int] = None,
 ) -> Optional[ItemOut]:
-    """Return a checked-out item to storage. area/container/bin each
+    """Return a loan of this item, or `quantity` of it. area/container/bin each
     independently default to the level it was checked out from, so an
-    all-omitted call puts it back exactly where it came from."""
-    item = await _fetch_item(session, workspace_id, item_id)
+    all-omitted call puts it back exactly where it came from. With
+    only_from_user_id, that person has to be the one who has it."""
+    item = await _lock_item(session, workspace_id, item_id)
     if item is None:
         return None
-    if item.checked_out_at is None:
+    loans = await lending.get_open_loans(session, workspace_id, item_id)
+    if not loans:
         raise ItemError("Item is not checked out")
+    theirs = [loan for loan in loans if only_from_user_id in (None, loan.borrower_user_id)]
+    if not theirs or (loan_id in {loan.id for loan in loans} - {loan.id for loan in theirs}):
+        raise ItemError("Someone else has this item, so they need to return it")
+    if loan_id is not None:
+        theirs = [loan for loan in theirs if loan.id == loan_id]
+        if not theirs:
+            raise ItemError("That has already been returned")
+    elif len(theirs) > 1:
+        raise ItemError("This was checked out more than once. Say which loan_id is back")
+    [loan] = theirs
+    if quantity is not None and quantity > loan.quantity:
+        raise ItemError(f"Only {loan.quantity} of these were out")
 
-    origin = await get_breadcrumb(session, item.checked_out_from_location)
+    if area is not None or container is not None or bin is not None:
+        if item.checked_out_at is None:
+            raise ItemError("Some of these are still in their place, so the rest go back there too")
+        origin = await get_breadcrumb(session, item.checked_out_from_location)
+        area_name = _override_name(area, origin.area if origin else None)
+        container_name = _override_name(container, origin.container if origin else None)
+        bin_name = _override_name(bin, origin.bin if origin else None)
+        _put_in(item, await resolve_location_chain(session, workspace_id, area_name, container_name, bin_name))
 
-    area_name = _override_name(area, origin.area if origin else None)
-    container_name = _override_name(container, origin.container if origin else None)
-    bin_name = _override_name(bin, origin.bin if origin else None)
-
-    new_location = await resolve_location_chain(session, workspace_id, area_name, container_name, bin_name)
-    item.location = new_location
-    item.checked_out_from_location = None
-    item.checked_out_at = None
-
-    await session.commit()
-    await session.refresh(item, attribute_names=["updated_at"])
-
-    return await to_item_out(session, item)
+    ended = lending.end_loan(session, item, loan, quantity)
+    _settle(item, loans)
+    return await _save(session, item, "item.returned", ended)
 
 
-async def list_checked_out_items(session: AsyncSession, workspace_id: int) -> list[ItemOut]:
-    stmt = _item_query(workspace_id).where(Item.checked_out_at.isnot(None)).order_by(Item.checked_out_at.desc())
+async def list_checked_out_items(
+    session: AsyncSession, workspace_id: int, user_id: Optional[int] = None
+) -> list[ItemOut]:
+    """Everything with some or all of it out, or only what one person has."""
+    out = select(Loan.item_id, func.max(Loan.id).label("latest")).where(
+        Loan.workspace_id == workspace_id, Loan.returned_at.is_(None)
+    )
+    if user_id is not None:
+        out = out.where(Loan.borrower_user_id == user_id)
+    out = out.group_by(Loan.item_id).subquery()
+    stmt = _item_query(workspace_id).join(out, out.c.item_id == Item.id).order_by(out.c.latest.desc())
     items = (await session.execute(stmt)).scalars().unique().all()
     return [await to_item_out(session, item) for item in items]
 
 
 async def delete_item(session: AsyncSession, workspace_id: int, item_id: int) -> bool:
-    item = await _fetch_item(session, workspace_id, item_id)
+    item = await _lock_item(session, workspace_id, item_id)
     if item is None:
         return False
+    out = await to_item_out(session, item)
     await delete_files(await list_attachments_for_item(session, workspace_id, item_id))
+    for loan in await lending.get_open_loans(session, workspace_id, item_id):
+        lending.end_loan(session, item, loan)
+    await webhooks.queue(session, workspace_id, "item.deleted", out)
+    await session.flush()
     await session.delete(item)
     await session.commit()
     return True

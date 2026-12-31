@@ -72,7 +72,12 @@ const ItemRow = ({ item }: { item: Item }) => {
             )}
           </>
         ) : (
-          <PlacePath place={item.location} />
+          <>
+            <PlacePath place={item.location} />
+            {item.loans.length > 0 && (
+              <span className="text-green-ink">, {formatNumber(item.quantity - item.available)} checked out</span>
+            )}
+          </>
         )}
       </p>
       <p className="text-right">

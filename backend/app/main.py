@@ -26,17 +26,21 @@ from .routes import (
     report_router,
     claims_router,
     connected_apps_router,
+    desks_router,
     internal_router,
     items_router,
+    join_links_router,
+    loans_router,
     locations_router,
     mcp_credentials_router,
     memberships_router,
     oauth_server_router,
     security_router,
     tags_router,
+    webhooks_router,
     workspaces_router,
 )
-from .services import keyless
+from .services import keyless, webhooks
 
 # Mounted below at /mcp so the MCP HTTP transport rides the same process,
 # port, and Cloudflare Tunnel route as the REST API - no separate
@@ -67,6 +71,7 @@ async def lifespan(app: FastAPI):
         await init_db()
         if config.KEYLESS_ENABLED:
             await stack.enter_async_context(keyless.expiry_task(AsyncSessionLocal))
+        await stack.enter_async_context(webhooks.delivery_task(AsyncSessionLocal))
         yield
 
 
@@ -84,6 +89,10 @@ app.add_middleware(
 app.add_middleware(SessionMiddleware, secret_key=SECRET_KEY)
 
 app.include_router(items_router, prefix="/api", tags=["Items"])
+app.include_router(loans_router, prefix="/api", tags=["Loans"])
+app.include_router(join_links_router, prefix="/api", tags=["Join link"])
+app.include_router(desks_router, prefix="/api", tags=["Front desk"])
+app.include_router(webhooks_router, prefix="/api", tags=["Webhooks"])
 app.include_router(locations_router, prefix="/api", tags=["Locations"])
 app.include_router(tags_router, prefix="/api", tags=["Tags"])
 app.include_router(workspaces_router, prefix="/api", tags=["Workspaces"])

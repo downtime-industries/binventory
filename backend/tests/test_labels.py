@@ -7,13 +7,13 @@ import subprocess
 import pytest
 from httpx import ASGITransport, AsyncClient
 
-from app.auth.oauth import get_current_user
+from app.auth.oauth import get_caller
 from app.core import config
 from app.database import get_session
 from app.main import app
 from app.models import LocationType, Membership, MembershipRole
-from app.schemas import LabelRequest
-from app.services import labels, labels_pdf, locations, workspaces
+from app.schemas import ItemCreate, LabelRequest
+from app.services import items, labels, labels_pdf, locations, workspaces
 from app.services.labels_pdf import SHEETS, Label, render
 from app.services.pdf import FALLBACK_FONTS
 
@@ -37,7 +37,7 @@ async def client(session):
         yield session
 
     app.dependency_overrides[get_session] = override_get_session
-    app.dependency_overrides[get_current_user] = lambda: "alice"
+    app.dependency_overrides[get_caller] = lambda: "alice"
     async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as ac:
         yield ac
     app.dependency_overrides.clear()
@@ -72,6 +72,39 @@ async def test_other_workspaces_places_cannot_be_printed(session, workspace_id, 
     _, _, theirs = await _bin(session, other_workspace_id, "Secret")
     with pytest.raises(locations.LocationError):
         await labels.create_labels(session, workspace_id, LabelRequest(location_ids=[mine.id, theirs.id]))
+
+
+async def test_item_labels_say_where_it_is_kept(session, workspace_id, other_workspace_id, printed, monkeypatch):
+    monkeypatch.setattr(config, "FRONTEND_URL", "https://things.example")
+    saw = await items.create_item(session, workspace_id, ItemCreate(name="Saw", area="Shop", container="Wall", bin="Hook"))
+    glue = await items.create_item(session, workspace_id, ItemCreate(name="glue"))
+    await items.check_out_item(session, workspace_id, saw.id)
+    area, *_ = await _bin(session, workspace_id)
+    assert [(i.name, i.inside) for i in await labels.list_label_items(session, workspace_id)] == [
+        ("glue", ""), ("Saw", "Shop > Wall > Hook")
+    ]
+    await labels.create_labels(
+        session, workspace_id, LabelRequest(item_ids=[saw.id, glue.id], location_ids=[area.id])
+    )
+    assert printed[0][0] == [
+        Label("Garage", "", f"https://things.example/p/{area.id}"),
+        Label("Saw", "Shop > Wall > Hook", f"https://things.example/i/{saw.id}"),
+        Label("glue", "", f"https://things.example/i/{glue.id}"),
+    ]
+    theirs = await items.create_item(session, other_workspace_id, ItemCreate(name="Secret"))
+    with pytest.raises(locations.LocationError):
+        await labels.create_labels(session, workspace_id, LabelRequest(item_ids=[theirs.id]))
+
+
+async def test_item_labels_open_for_members_only(client, session, workspace_id, other_workspace_id):
+    alice = await workspaces.get_or_create_user(session, "alice")
+    session.add(Membership(user_id=alice.id, workspace_id=workspace_id, role=MembershipRole.borrower))
+    await session.commit()
+    mine = await items.create_item(session, workspace_id, ItemCreate(name="Saw"))
+    theirs = await items.create_item(session, other_workspace_id, ItemCreate(name="Secret"))
+    found = await client.get(f"/api/labels/items/{mine.id}")
+    assert found.json() == {"id": mine.id, "workspace_id": workspace_id}
+    assert (await client.get(f"/api/labels/items/{theirs.id}")).status_code == 404
 
 
 def test_the_code_holds_the_link(monkeypatch):

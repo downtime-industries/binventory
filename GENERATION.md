@@ -71,7 +71,7 @@ Binventory API
 ========================
 The Binventory API is a RESTful API that allows users to interact with the Binventory application. The API is built using FastAPI and is designed to be easy to use and understand. The API is organized into several endpoints that correspond to the different views in the application.
 
-The API is designed to be secure and will require authentication for all endpoints. The API accepts either a GitHub OAuth JWT (for the web frontend) or a static bearer token set via the `API_TOKEN` environment variable (for machine clients - scripts, the MCP server, or a custom harness - that can't do an interactive OAuth redirect). Beyond authenticating *who* the caller is, every items/locations/tags endpoint also resolves *which workspace* the request applies to - see the Workspaces section below.
+The API is designed to be secure and will require authentication for all endpoints. The API accepts either a GitHub OAuth JWT (for the web frontend), a workspace's own token from the "agent access" page (`bvmcp_...`, for other platforms and scripts), or a static bearer token set via the `API_TOKEN` environment variable (single-user self-hosting). Beyond authenticating *who* the caller is, every items/locations/tags endpoint also resolves *which workspace* the request applies to - see the Workspaces section below.
 
 The API keeps a reasonable number of endpoints by treating areas/containers/bins as one `locations` resource (see Data Model below) rather than three parallel sets of routes. The backend logic for items/locations/tags lives in `backend/app/services/`, and both the REST routes (`backend/app/routes/`) and the MCP server (`backend/app/mcp_server.py`) call directly into that shared services layer - so REST and MCP can never drift out of sync with each other.
 
@@ -86,7 +86,7 @@ around what an agent is asked to do, not around the database tables:
 | `find_item(query)` | "Where is my X?" - copes with typos, plurals and other words for the same thing |
 | `add_item`, `bulk_import(items, dry_run, skip_duplicates)` | Recording one item, or up to 200 from a photo or CSV (all rows or none) |
 | `move_item`, `update_item`, `remove_item` | Changing where it is, changing its details, deleting it |
-| `check_out_item`, `check_in_item`, `list_checked_out` | Items taken out to use |
+| `check_out_item`, `check_in_item`, `list_checked_out` | Items taken out to use, by whom and until when |
 | `list_location(name or location_id)` | What's in a room, shelf or bin; an overview with no arguments |
 | `list_items`, `get_item`, `list_tags` | Filtering and paging, one item in full, all tags |
 
@@ -363,7 +363,7 @@ users (
 memberships (
     user_id INTEGER REFERENCES users(id) ON DELETE CASCADE,
     workspace_id INTEGER REFERENCES workspaces(id) ON DELETE CASCADE,
-    role TEXT NOT NULL CHECK (role IN ('owner', 'member')),
+    role TEXT NOT NULL CHECK (role IN ('owner', 'member', 'borrower')),
     PRIMARY KEY (user_id, workspace_id)
 )
 
@@ -372,7 +372,7 @@ invitations (
     workspace_id INTEGER REFERENCES workspaces(id) ON DELETE CASCADE,
     email TEXT NOT NULL,
     token TEXT NOT NULL UNIQUE,
-    role TEXT NOT NULL CHECK (role IN ('owner', 'member')),
+    role TEXT NOT NULL CHECK (role IN ('owner', 'member', 'borrower')),
     invited_by_user_id INTEGER REFERENCES users(id) ON DELETE CASCADE,
     created_at DATETIME,
     expires_at DATETIME NOT NULL,
@@ -487,14 +487,38 @@ depending on whether the caller is already authenticated
   check runs *before* the validity/expiry check for exactly this reason
   (see `test_accept_invitation_twice_is_idempotent_for_current_user`).
 
-**Roles are deliberately thin** (`owner` / `member`, `MembershipRole`):
+**Roles are deliberately thin** (`owner` / `member` / `borrower`, `MembershipRole`):
 owners can invite, view, and remove members
 (`backend/app/auth/workspace.py::require_owner` - a plain 403, not a 404,
 since the caller already knows the workspace exists and that they belong to
-it); members get full inventory CRUD with no workspace-management access.
+it); members get full inventory CRUD with no workspace-management access;
+borrowers can only browse, check out and return. Borrowers don't count toward
+`max_members`. Routes refuse borrowers and workspace tokens unless they opt in
+with `get_access` (`auth/workspace.py`), and a borrower's results go through
+`services/lending.py::for_borrower`, which hides costs, serial numbers and who
+has what.
 `services/workspaces.py::remove_member` refuses to remove a workspace's last
-owner. No finer-grained permissions exist yet, matching "avoid complex
-permissions initially" - the model doesn't block adding them later.
+owner. No finer-grained permissions exist yet.
+
+**Lending**: each time some or all of an item is taken out there is a row in
+`loans`, and several can be open at once. Bringing back part of one splits off
+a returned row. `services/items.py::_lock_item` stops two people taking the
+last one, and `_settle` keeps the item in its place until none are left. A
+loan keeps the item's and the borrower's names, so the history outlives the
+item. Deleting an account removes the person's name from it.
+
+**Join link** (`services/join_links.py`): one token per workspace
+(`workspaces.join_token`) that anyone can use to become a borrower.
+
+**Front desk** (`services/desks.py`): a shared tablet (`desks`) has its own
+`bvdesk_` token, which opens only the `/api/desk` routes (`auth/desk.py`).
+People without an account are rows in `people`; their loans keep just the name.
+Everything it returns goes through `to_desk_item` and `public_name`, which leave
+out costs, serial numbers and email addresses.
+
+**Webhooks** (`services/webhooks.py`): a change and its messages are saved in
+one transaction, and a background task in the API process sends them. It
+assumes one API process.
 
 Still ahead (not yet built): magic-link login, password reset, and
 enforcing entitlements (Phase 8 - e.g. blocking a new member past

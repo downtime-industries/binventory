@@ -1,6 +1,7 @@
 import hashlib
 import hmac
 import secrets
+from dataclasses import dataclass
 from datetime import datetime, timedelta
 from typing import Optional
 
@@ -23,7 +24,8 @@ from ..core.config import (
     SECRET_KEY,
 )
 from ..database import get_session
-from ..models import User
+from ..models import MCPCredentialScope, User
+from .mcp_tokens import TOKEN_PREFIX
 
 # Who the static API_TOKEN acts as.
 API_TOKEN_USERNAME = "api-token"
@@ -74,10 +76,21 @@ def create_session_token(user: User) -> str:
     )
 
 
-async def get_current_user(
+@dataclass(frozen=True)
+class ApiKey:
+    """A token from the agent access page. It belongs to one workspace, not to
+    a person."""
+
+    id: int
+    workspace_id: int
+    can_write: bool
+
+
+async def get_caller(
     token: Optional[str] = Depends(oauth2_scheme), session: AsyncSession = Depends(get_session)
-) -> str:
-    """Resolve the caller's identity from a bearer token.
+) -> str | ApiKey:
+    """Resolve the caller's identity from a bearer token: a username, or a
+    token from the agent access page.
 
     Accepts either a GitHub-issued JWT (from the web login flow) or the
     static API_TOKEN (for machine clients like the MCP server / a custom
@@ -92,6 +105,19 @@ async def get_current_user(
 
     if not token:
         raise credentials_exception
+
+    if token.startswith(TOKEN_PREFIX):
+        # Imported here because services import from this package.
+        from ..services.mcp_credentials import get_credential_by_token
+
+        credential = await get_credential_by_token(session, token)
+        if credential is None:
+            raise credentials_exception
+        return ApiKey(
+            id=credential.id,
+            workspace_id=credential.workspace_id,
+            can_write=credential.scope == MCPCredentialScope.read_write,
+        )
 
     if API_TOKEN and secrets.compare_digest(token, API_TOKEN):
         return API_TOKEN_USERNAME
@@ -109,6 +135,18 @@ async def get_current_user(
     return username
 
 
+async def get_current_user(caller: str | ApiKey = Depends(get_caller)) -> str:
+    """The signed-in person's username. Tokens from the agent access page
+    aren't a person, so they're refused; get_access lets them in."""
+    if isinstance(caller, ApiKey):
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="This needs a signed-in person, not a token",
+            headers={"WWW-Authenticate": "Bearer"},
+        )
+    return caller
+
+
 async def get_current_user_optional(
     token: Optional[str] = Depends(oauth2_scheme), session: AsyncSession = Depends(get_session)
 ) -> Optional[str]:
@@ -119,7 +157,7 @@ async def get_current_user_optional(
     if not token:
         return None
     try:
-        return await get_current_user(token, session)
+        return await get_current_user(await get_caller(token, session))
     except HTTPException:
         return None
 

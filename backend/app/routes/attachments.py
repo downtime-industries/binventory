@@ -5,7 +5,7 @@ from fastapi.responses import Response
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from .. import services
-from ..auth.workspace import get_current_workspace
+from ..auth.workspace import Access, get_access, get_current_workspace
 from ..database import get_session
 from ..schemas import AttachmentOut
 from ..services.attachments import AttachmentError
@@ -69,9 +69,9 @@ async def get_attachment_content(
     attachment_id: int,
     size: Optional[str] = Query(None, pattern="^thumbnail$"),
     session: AsyncSession = Depends(get_session),
-    workspace_id: int = Depends(get_current_workspace),
+    access: Access = Depends(get_access),
 ):
-    attachment = await services.attachments.get_attachment(session, workspace_id, attachment_id)
+    attachment = await services.attachments.get_attachment(session, access.workspace_id, attachment_id)
     if attachment is None:
         raise HTTPException(status_code=404, detail="Attachment not found")
 
