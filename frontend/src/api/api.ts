@@ -30,6 +30,7 @@ import type {
   SearchResult,
   TagDetail,
   TagWithCount,
+  TwoFactorSetup,
 } from '../types';
 
 const API_URL = import.meta.env.VITE_API_URL || '/api';
@@ -101,8 +102,8 @@ export const authAPI = {
     window.location.href = `${API_URL}/auth/login`;
   },
 
-  loginWithPassword: async (email: string, password: string): Promise<void> => {
-    const response = await api.post<TokenResponse>('/auth/login', { email, password });
+  loginWithPassword: async (email: string, password: string, code: string): Promise<void> => {
+    const response = await api.post<TokenResponse>('/auth/login', { email, password, code });
     storeToken(response.data.access_token);
   },
 
@@ -123,6 +124,29 @@ export const authAPI = {
 
   getMe: async (): Promise<Me> => {
     const response = await api.get('/me');
+    return response.data;
+  },
+
+  // These three sign out every session, so each answers with a new token for
+  // this one.
+  changePassword: async (password: string, newPassword: string): Promise<void> => {
+    const response = await api.post<TokenResponse>('/me/password', { password, new_password: newPassword });
+    localStorage.setItem('token', response.data.access_token);
+  },
+
+  turnOnTwoFactor: async (password: string, secret: string, code: string): Promise<string[]> => {
+    const response = await api.post('/me/two-factor', { password, secret, code });
+    localStorage.setItem('token', response.data.access_token);
+    return response.data.recovery_codes;
+  },
+
+  turnOffTwoFactor: async (password: string, code: string): Promise<void> => {
+    const response = await api.post<TokenResponse>('/me/two-factor/off', { password, code });
+    localStorage.setItem('token', response.data.access_token);
+  },
+
+  setUpTwoFactor: async (password: string): Promise<TwoFactorSetup> => {
+    const response = await api.post('/me/two-factor/setup', { password });
     return response.data;
   },
 

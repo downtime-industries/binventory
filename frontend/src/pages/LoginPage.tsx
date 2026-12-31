@@ -12,6 +12,8 @@ const LoginPage = () => {
   const { data: methods } = useQuery('sign-in-methods', authAPI.getMethods, { staleTime: Infinity });
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
+  const [code, setCode] = useState('');
+  const [needsCode, setNeedsCode] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
 
@@ -34,10 +36,12 @@ const LoginPage = () => {
     setError(null);
     setIsSubmitting(true);
     try {
-      await authAPI.loginWithPassword(email, password);
+      await authAPI.loginWithPassword(email, password, code);
       window.location.href = pathAfterSignIn();
     } catch (err: any) {
-      setError(errorMessage(err, "Couldn't sign you in. Please try again."));
+      // The password was right, and the account has two-factor sign-in.
+      if (err?.response?.status === 403 && !needsCode) setNeedsCode(true);
+      else setError(errorMessage(err, "Couldn't sign you in. Please try again."));
     } finally {
       setIsSubmitting(false);
     }
@@ -70,6 +74,17 @@ const LoginPage = () => {
           value={password}
           onChange={(e) => setPassword(e.target.value)}
         />
+        {needsCode && (
+          <TextField
+            id="code"
+            label="code from your authenticator app, or a recovery code"
+            autoComplete="one-time-code"
+            autoFocus
+            required
+            value={code}
+            onChange={(e) => setCode(e.target.value)}
+          />
+        )}
         <Button type="submit" variant="primary" disabled={isSubmitting} className="w-full">
           {isSubmitting ? 'signing in…' : 'sign in'}
         </Button>

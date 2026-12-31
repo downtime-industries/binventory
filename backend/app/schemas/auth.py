@@ -16,6 +16,8 @@ class RegisterRequest(BaseModel):
 class LoginRequest(BaseModel):
     email: str
     password: str
+    # Only for accounts with two-factor sign-in: from the app, or a recovery code.
+    code: str = ""
 
 
 class BillingTokenOut(BaseModel):

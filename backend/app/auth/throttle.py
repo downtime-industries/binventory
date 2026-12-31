@@ -85,3 +85,5 @@ class LoginThrottle:
 
 
 login_throttle = LoginThrottle()
+# For two-factor codes: see auth/confirm.py.
+code_throttle = LoginThrottle()

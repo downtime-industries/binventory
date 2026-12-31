@@ -1,3 +1,5 @@
+import hashlib
+import hmac
 import secrets
 from datetime import datetime, timedelta
 from typing import Optional
@@ -58,9 +60,11 @@ def create_access_token(data: dict, expires_delta: Optional[timedelta] = None) -
 
 
 def _account_stamp(user: User) -> str:
-    """Tells this account apart from a later one with the same name. The id
-    alone isn't enough, since SQLite can use one again."""
-    return f"{user.id}.{user.created_at.isoformat()}"
+    """Ties a sign-in to this account as it is now. It stops matching when the
+    password or second factor changes, and for a later account with the same
+    name (the id alone isn't enough, since SQLite can use one again)."""
+    state = f"{user.id} {user.created_at.isoformat()} {user.password_hash} {user.totp_secret}"
+    return hmac.new(SECRET_KEY.encode(), state.encode(), hashlib.sha256).hexdigest()[:32]
 
 
 def create_session_token(user: User) -> str:

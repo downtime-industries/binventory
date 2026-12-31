@@ -3,8 +3,9 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from .. import services
 from ..auth.billing_handoff import create_billing_handoff_token
+from ..auth.confirm import confirm_code, too_many_attempts
 from ..auth.oauth import create_session_token, get_current_user
-from ..auth.throttle import WINDOW_SECONDS, client_ip, login_throttle
+from ..auth.throttle import client_ip, login_throttle
 from ..auth.workspace import require_owner
 from ..core.config import BILLING_HANDOFF_SECRET
 from ..database import get_session
@@ -39,15 +40,17 @@ async def login(
 ):
     ip = client_ip(request)
     if not login_throttle.attempt(data.email, ip):
-        raise HTTPException(
-            status_code=429,
-            detail=f"Too many attempts. Wait {WINDOW_SECONDS // 60} minutes, then try again.",
-            headers={"Retry-After": str(WINDOW_SECONDS)},
-        )
+        raise too_many_attempts()
     try:
         user = await services.workspaces.authenticate_user(session, data.email, data.password)
     except AuthError as exc:
         raise HTTPException(status_code=401, detail=str(exc))
+    if user.totp_secret:
+        # Still counted as an attempt until the code is right too.
+        if not data.code.strip():
+            raise HTTPException(status_code=403, detail="Enter the code from your authenticator app.")
+        if not await confirm_code(session, user, data.code):
+            raise HTTPException(status_code=401, detail="That code isn't right, or it was already used.")
     login_throttle.succeeded(data.email, ip)
     return _issue_token(user)
 
