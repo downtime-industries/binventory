@@ -8,3 +8,6 @@ binventory.db
 node_modules/
 frontend/dist/
 .DS_Store
+.env.before-backups
+.env.new
+restored/

@@ -635,62 +635,48 @@ binventory 768MB, Postgres 512MB, MinIO 512MB, cloudflared 128MB, backup
 if you see OOM kills in `docker compose logs`; there's no CPU pinning since
 a single-board computer has few cores to divide up in the first place.
 
-**Backups (hosted)**: one restic repository holds everything - a nightly
-Postgres dump (`pg_dump -F custom`, restic's native deduplication makes
-successive dumps cheap even though each is a full logical dump, not a
-diff) plus MinIO's on-disk data directory, mounted read-only into the
-`backup` container (`ops/backup/backup.sh`). Deliberately one tool for both
-halves rather than pairing restic (DB) with `mc mirror` (objects) - one
-repository, one password, one retention policy
-(`--keep-daily 7 --keep-weekly 4 --keep-monthly 6`), one restore procedure.
-The schedule is a plain `sleep 86400` loop
-(`ops/backup/run_loop.sh`), not cron - `dcron`/busybox crond calls
-`setpgid`, which several sandboxed container runtimes (including the one
-this was developed in) refuse with `Operation not permitted`; a sleep loop
-needs no such syscall and is plenty precise for a once-a-day home-lab job.
-`RESTIC_REPOSITORY` must point somewhere physically separate from this Pi
-(Backblaze B2 is the suggested default, via restic's S3-compatible or
-native `b2:` backend - see `.env.hosted.example`) - backing up to the same
-MinIO instance being backed up protects against nothing.
+**Backups (hosted)**: one encrypted restic repository holds a Postgres dump,
+MinIO's data directory, and any SQLite databases in `BACKUP_EXTRA_DIR`. The
+`backup` container runs every night at 3:00 (`BACKUP_TZ`) and keeps 7 daily, 4
+weekly and 6 monthly backups. It isn't running until you set it up:
+```
+ops/backup/setup.sh
+```
+This asks for the storage details, makes the backup password, and runs a real
+backup and restore test before turning the schedule on. The storage must be
+physically separate from this machine; Backblaze B2 through its S3-compatible
+address is what restic recommends for B2.
 
-**Restore runbook** (tested end-to-end against real containers - seeded an
-item with a photo through the live API, ran a real backup to a physically
-separate MinIO instance standing in for off-site storage, deleted the
-actual Postgres and MinIO data directories entirely, then recovered
-everything with the steps below and confirmed the item and photo came back
-byte-for-byte via the API):
-1. Stop the affected services, but *not* `backup` (it holds the restic
-   credentials/network path):
-   `docker compose -f docker-compose.yml -f docker-compose.hosted.yml stop binventory postgres minio`
-2. If the data directories are corrupted rather than merely lost, clear
-   them (they're host bind mounts under `./data/`, owned by each
-   container's internal user - remove them via a throwaway container rather
-   than `rm -rf` from the host if you hit permission errors):
-   `docker run --rm -v $(pwd)/data:/data alpine rm -rf /data/postgres /data/minio`
-3. Bring Postgres and MinIO back up empty: `docker compose -f docker-compose.yml -f docker-compose.hosted.yml up -d postgres minio`
-4. Restore the latest snapshot into a scratch path, using the same restic
-   env vars as the `backup` service (`RESTIC_REPOSITORY`/`RESTIC_PASSWORD`/
-   whichever credential pair your repository needs) plus `PGPASSWORD`:
-   ```
-   docker run --rm --network binventory_default \
-     -e RESTIC_REPOSITORY -e RESTIC_PASSWORD -e AWS_ACCESS_KEY_ID -e AWS_SECRET_ACCESS_KEY \
-     -e PGPASSWORD \
-     -v $(pwd)/data/minio:/minio-data \
-     binventory-backup sh -c '
-       restic restore latest --target /restore-root &&
-       pg_restore -h postgres -U binventory -d binventory --clean --if-exists \
-         "$(find /restore-root/tmp -name "*.dump")" &&
-       cp -a /restore-root/minio-data/. /minio-data/
-     '
-   ```
-5. Restart MinIO so it picks up the files that were just written directly
-   into its data directory, then bring the app back up:
-   `docker compose -f docker-compose.yml -f docker-compose.hosted.yml up -d minio binventory`
-6. Verify: log in as an affected user and confirm their items/photos are
-   back before considering the incident resolved.
+- **Restore test**: `verify.sh` runs every Sunday. It downloads the newest
+  backup, loads the database into a private temporary Postgres and checks that
+  every photo is there. Run it any time with
+  `docker compose -f docker-compose.yml -f docker-compose.hosted.yml exec backup verify.sh`.
+- **Being told about failures**: a failed run is tried again hourly and logged.
+  Set `BACKUP_PING_URL` to a healthchecks.io-style address to get an alert when
+  backups fail or stop.
+- **Not included**: `.env`. Keep a copy of it in a password manager, with the
+  backup password.
 
-This runbook - not just the backup job existing - is what "tested" means
-for a disaster recovery plan; an unverified backup is not a safety net.
+**Restoring** after losing the data (`C` stands for
+`docker compose -f docker-compose.yml -f docker-compose.hosted.yml`):
+1. On a new machine, check out this repo and put `.env` back.
+2. `C stop binventory backup postgres minio`. If damaged data is still there,
+   move `data/postgres` and `data/minio` aside rather than deleting them.
+3. `C build backup && C up -d postgres`, and wait for it to be healthy. Leave
+   MinIO stopped, because its files are about to be written.
+4. Restore the newest backup:
+   ```
+   C run --rm --no-deps -v "$PWD/data/minio:/restore-minio" -v "$PWD/restored:/restored" backup bash -c '
+     set -e
+     restic restore latest --host binventory-hosted --target /restored
+     PGPASSWORD=$POSTGRES_PASSWORD pg_restore -h postgres -U binventory -d binventory \
+       --clean --if-exists --exit-on-error /restored/staging/binventory.dump
+     cp -a /restored/minio-data/. /restore-minio/'
+   ```
+   SQLite databases are now in `restored/staging/extra`; copy them back to
+   where they came from while their service is stopped.
+5. `C up -d`, then sign in and check that items and photos are back.
+6. Delete `restored/`. It holds an unencrypted copy of everything.
 
 Billing (Phase 7)
 ========================
