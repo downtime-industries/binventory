@@ -128,10 +128,9 @@ plugins are separate submissions through the
 - **Plugin requires:** a public GitHub repository, a README and a license, and
   passing the portal's validation.
 - **Plugin status:** `claude plugin validate --strict` passes. With
-  `--profile directory` it warns about two gaps: no `privacyPolicyUrl`, and no
-  square PNG icon of at least 512 px.
-- **Owner's step:** publish a privacy policy, add its URL and an icon to the
-  plugin, then submit the plugin from path `plugins/binventory`. Submit the
+  `--profile directory` it warns about one gap: no `privacyPolicyUrl`.
+- **Owner's step:** publish the privacy policy, add its URL to the plugin, then
+  submit the plugin from path `plugins/binventory`. Submit the
   connector once the privacy policy is up.
 
 Neither is needed to use Binventory in Claude: users can add the URL as a
