@@ -7,6 +7,7 @@ from .. import services
 from ..auth.billing_handoff import create_billing_handoff_token
 from ..auth.oauth import ACCESS_TOKEN_EXPIRE_MINUTES, create_access_token, get_current_user
 from ..auth.throttle import WINDOW_SECONDS, client_ip, login_throttle
+from ..auth.workspace import require_owner
 from ..core.config import BILLING_HANDOFF_SECRET
 from ..database import get_session
 from ..schemas import BillingTokenOut, LoginRequest, RegisterRequest, Token
@@ -59,15 +60,17 @@ async def login(
 async def billing_token(
     session: AsyncSession = Depends(get_session),
     username: str = Depends(get_current_user),
+    workspace_id: int = Depends(require_owner),
 ):
-    """A short-lived signed token proving who's logged in, for the "Billing"
-    nav link's handoff to the separate marketing/billing site - see
-    auth/billing_handoff.py."""
+    """A short-lived signed token proving who's logged in and which workspace
+    they're paying for, for the handoff to the separate marketing/billing
+    site - see auth/billing_handoff.py. Owners only: it can change the plan."""
     if not BILLING_HANDOFF_SECRET:
         raise HTTPException(status_code=501, detail="Billing is not configured for this deployment")
 
     user = await services.workspaces.get_or_create_user(session, username)
     if not user.email:
         raise HTTPException(status_code=400, detail="No email on file for this account")
+    workspace = await services.workspaces.get_workspace(session, workspace_id)
 
-    return BillingTokenOut(token=create_billing_handoff_token(user.email))
+    return BillingTokenOut(token=create_billing_handoff_token(user.email, workspace.id, workspace.name))

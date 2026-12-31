@@ -17,6 +17,7 @@ import LoginPage from './pages/LoginPage'
 import RegisterPage from './pages/RegisterPage'
 import InviteAcceptPage from './pages/InviteAcceptPage'
 import ClaimPage from './pages/ClaimPage'
+import BillingPage from './pages/BillingPage'
 import MembersPage from './pages/MembersPage'
 import MCPCredentialsPage from './pages/MCPCredentialsPage'
 
@@ -73,6 +74,7 @@ function App() {
       <Route path="/register" element={<RegisterPage />} />
       <Route path="/invite/:token" element={<InviteAcceptPage />} />
       <Route path="/claim/:token" element={<ClaimPage />} />
+      <Route path="/billing" element={<BillingPage />} />
 
       <Route path="/" element={
         <ProtectedRoute>

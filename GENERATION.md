@@ -717,28 +717,17 @@ special-cases "no plan assigned yet".
 
 **`binventory-control-plane`** (sibling repo, private, own git history) owns
 everything Stripe-specific:
-- `POST /checkout/session` - creates a Stripe Checkout session for a given
-  price id (`stripe.checkout.Session.create(mode="subscription", ...)`).
-- `POST /portal/session` - a link to Stripe's own hosted subscription-
-  management UI (`stripe.billing_portal.Session.create`) - no custom billing
-  UI needed for upgrades/cancellations/payment-method updates.
-- `POST /webhooks/stripe` - verifies the signature
-  (`stripe.Webhook.construct_event`, real HMAC-SHA256 over
-  `{timestamp}.{payload}`, not skipped), then handles
-  `checkout.session.completed` (records a new Stripe customer, unlinked to
-  any workspace yet), `customer.subscription.created`/`.updated` (updates
-  the customer's current price, and - if already linked - immediately
-  calls the internal API), and `customer.subscription.deleted` (clears
-  entitlements if linked).
-- `POST /admin/link` (shared `ADMIN_TOKEN` secret, same pattern as
-  Binventory's own internal token) - the **manual provisioning step**: an
-  operator confirms which Binventory workspace a given paying Stripe
-  customer belongs to and links the two. Everything before that (Stripe
-  signup) and after it (plan changes, cancellation) is automatic via
-  webhooks; only this one linking step is manual, which the plan explicitly
-  allows for v1 rather than over-building automatic workspace provisioning
-  before there are real customers to provision. `GET /admin/customers/unlinked`
-  is the operator's worklist.
+- `POST /checkout/session` and `POST /portal/session` - links to Stripe's own
+  hosted checkout and subscription management. Both need the signed token from
+  this app's `GET /api/auth/billing-token`, which names the caller's workspace
+  and is only given to its owner. The app's `/billing` page fetches it, after
+  signing the visitor in or up if needed.
+- `POST /webhooks/stripe` - verifies Stripe's signature, reads the customer's
+  current subscription back from Stripe, and calls the internal API. The
+  workspace id travels in the subscription's metadata, so a payment reaches the
+  right workspace with nobody linking it.
+- `POST /admin/link` - for a subscription made by hand in Stripe, which has no
+  workspace yet. `GET /admin/customers/unlinked` lists those.
 - Its own tiny `customers` table (`stripe_customer_id`, `email`,
   `stripe_subscription_id`, `stripe_price_id`, `workspace_id` - nullable
   until linked) - plain sync SQLAlchemy + `create_all()`, not Alembic/async;

@@ -5,7 +5,7 @@ import { Button, ButtonLink, Card, CardHeader } from '../components/ui';
 import AuthLayout, { FormError } from '../layouts/AuthLayout';
 import { errorMessage } from '../lib/errors';
 import { formatDateTime, plural } from '../lib/format';
-import { forgetClaim, rememberClaim } from '../lib/pendingClaim';
+import { forgetDestination, rememberDestination } from '../lib/afterSignIn';
 import type { ClaimPreview } from '../types';
 
 const PROBLEM = {
@@ -35,20 +35,20 @@ const ClaimPage = () => {
 
   useEffect(() => {
     // Straight away: an expired session can redirect to sign-in at any moment.
-    rememberClaim(token);
+    rememberDestination(`/claim/${token}`);
     claimsAPI
       .preview(token)
       .then((result) => {
         setPreview(result);
         if (result.status !== 'valid') {
           setProblem(result.status);
-          forgetClaim();
+          forgetDestination();
         }
       })
       .catch((err) => {
         const missing = err?.response?.status === 404;
         setProblem(missing ? 'missing' : 'unreachable');
-        if (missing) forgetClaim();
+        if (missing) forgetDestination();
       });
   }, [token]);
 
@@ -57,7 +57,7 @@ const ClaimPage = () => {
     setIsSubmitting(true);
     try {
       const { workspace_id } = await claimsAPI.claim(token, !endAccess);
-      forgetClaim();
+      forgetDestination();
       workspacesAPI.switchTo(workspace_id);
       // Full reload so WorkspaceContext fetches the new membership.
       window.location.href = '/';
