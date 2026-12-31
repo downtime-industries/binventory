@@ -81,6 +81,8 @@ class DeskItem(BaseModel):
     quantity: int
     available: int
     loans: List[DeskLoan]
+    # The training it takes to borrow it, if any.
+    training: Optional[str]
 
 
 class DeskCheckOut(BaseModel):

@@ -70,7 +70,10 @@ async def create_item(
     workspace_id: int = Depends(get_current_workspace),
     access: Access = Depends(get_access),
 ):
-    return await services.items.create_item(session, workspace_id, item, user_id=access.user_id)
+    try:
+        return await services.items.create_item(session, workspace_id, item, user_id=access.user_id)
+    except ItemError as exc:
+        raise HTTPException(status_code=400, detail=str(exc))
 
 
 @router.get("/items/recent-locations", response_model=list[LocationBreadcrumb])

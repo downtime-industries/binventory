@@ -8,6 +8,7 @@ from .attachment import AttachmentOut
 from .loan import LoanOut
 from .location import LocationBreadcrumb
 from .tag import TagRef
+from .training import TrainingRef
 
 __all__ = [
     "ItemCreate",
@@ -42,6 +43,7 @@ def _blank_is_none(value):
     return None if value == "" else value
 
 
+TrainingId = Annotated[int, Field(ge=1, le=2**31 - 1)]
 ShortText = Annotated[str, Field(max_length=200)]
 
 
@@ -63,6 +65,8 @@ class ItemCreate(BaseModel):
     serial_number: Optional[ShortText] = None
     purchase_date: Optional[date] = None
     warranty_until: Optional[date] = None
+    # The training people need before they can take it.
+    training_id: Optional[TrainingId] = None
 
     _validate_url = field_validator("url")(_reject_non_http_scheme)
     _blank_dates = field_validator("purchase_date", "warranty_until", mode="before")(_blank_is_none)
@@ -85,6 +89,8 @@ class ItemUpdate(BaseModel):
     # As with text, an empty string clears a date and None leaves it.
     purchase_date: Optional[Union[date, Literal[""]]] = None
     warranty_until: Optional[Union[date, Literal[""]]] = None
+    # Likewise: "" means no training is needed.
+    training_id: Optional[Union[TrainingId, Literal[""]]] = None
 
     _validate_url = field_validator("url")(_reject_non_http_scheme)
 
@@ -115,6 +121,8 @@ class ItemOut(BaseModel):
     # checked_out_at is only set once none are.
     loans: List[LoanOut] = []
     available: int = 0
+    # What people need before they can take it.
+    training: Optional[TrainingRef] = None
 
     model_config = ConfigDict(from_attributes=True)
 

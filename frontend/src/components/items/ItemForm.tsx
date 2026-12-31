@@ -2,6 +2,7 @@ import { useRef, useState } from 'react';
 import { PlusIcon, XMarkIcon } from '@heroicons/react/24/outline';
 import { useCreateItem, useRemovePhoto, useUpdateItem, useUploadItemPhoto } from '../../hooks/useItems';
 import { useTags } from '../../hooks/useTags';
+import { useTrainings } from '../../hooks/useTrainings';
 import { errorMessage } from '../../lib/errors';
 import AutocompleteInput from '../common/AutocompleteInput';
 import AuthenticatedImage from '../common/AuthenticatedImage';
@@ -70,6 +71,9 @@ const ItemForm = ({ initialData, defaultPlace = NO_PLACE, onSubmit, onCancel }: 
   const uploadMutation = useUploadItemPhoto();
   const removePhotoMutation = useRemovePhoto();
   const { data: existingTags = [] } = useTags();
+  const { data: trainings = [] } = useTrainings();
+  const initialTraining = initialData?.training?.id ?? '';
+  const [trainingId, setTrainingId] = useState<number | ''>(initialTraining);
 
   const isSaving =
     createMutation.isLoading || updateMutation.isLoading || (!isEditing && uploadMutation.isLoading);
@@ -152,6 +156,7 @@ const ItemForm = ({ initialData, defaultPlace = NO_PLACE, onSubmit, onCancel }: 
     // for a checked-out item would check it in and forget where it came from.
     const placeChanged = (['area', 'container', 'bin'] as const).some((level) => place[level] !== initialPlace[level]);
     if (!isEditing || placeChanged) Object.assign(data, place);
+    if (trainingId !== initialTraining) data.training_id = trainingId;
 
     try {
       if (initialData) {
@@ -333,6 +338,24 @@ const ItemForm = ({ initialData, defaultPlace = NO_PLACE, onSubmit, onCancel }: 
             </ul>
           )}
         </div>
+
+        {(trainings.length > 0 || initialData?.training) && (
+          <Field id="item-training" label="training needed to take it">
+            <select
+              id="item-training"
+              className="input"
+              value={trainingId}
+              onChange={(e) => setTrainingId(e.target.value ? Number(e.target.value) : '')}
+            >
+              <option value="">none</option>
+              {trainings.map((training) => (
+                <option key={training.id} value={training.id}>
+                  {training.name}
+                </option>
+              ))}
+            </select>
+          </Field>
+        )}
 
         {photo && (
           <div>

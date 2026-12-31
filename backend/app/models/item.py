@@ -38,6 +38,10 @@ class Item(Base):
     checked_out_from_location_id: Mapped[Optional[int]] = mapped_column(
         ForeignKey("locations.id", ondelete="SET NULL"), nullable=True
     )
+    # Only people who have done this training can take it.
+    training_id: Mapped[Optional[int]] = mapped_column(
+        ForeignKey("trainings.id", ondelete="SET NULL"), nullable=True, index=True
+    )
     created_at: Mapped[datetime] = mapped_column(DateTime, server_default=func.now())
     updated_at: Mapped[datetime] = mapped_column(
         DateTime, server_default=func.now(), onupdate=func.now()
@@ -49,6 +53,7 @@ class Item(Base):
     checked_out_from_location: Mapped[Optional["Location"]] = relationship(  # noqa: F821
         foreign_keys=[checked_out_from_location_id]
     )
+    training: Mapped[Optional["Training"]] = relationship()  # noqa: F821
     open_loans: Mapped[list["Loan"]] = relationship(  # noqa: F821
         primaryjoin="and_(Loan.item_id == Item.id, Loan.returned_at.is_(None))", order_by="Loan.id", viewonly=True
     )

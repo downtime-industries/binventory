@@ -33,6 +33,8 @@ import type {
   MembershipRole,
   Membership,
   Person,
+  Training,
+  TrainingCandidate,
   SearchResult,
   TagDetail,
   TagWithCount,
@@ -345,6 +347,33 @@ export const peopleAPI = {
 
   remove: async (id: number): Promise<void> => {
     await api.delete(`/people/${id}`);
+  },
+};
+
+// Trainings some items need, and who has done them
+export const trainingsAPI = {
+  list: async (): Promise<Training[]> => (await api.get('/trainings')).data,
+
+  people: async (): Promise<TrainingCandidate[]> => (await api.get('/trainings/people')).data,
+
+  create: async (name: string): Promise<void> => {
+    await api.post('/trainings', { name });
+  },
+
+  rename: async (id: number, name: string): Promise<void> => {
+    await api.put(`/trainings/${id}`, { name });
+  },
+
+  remove: async (id: number): Promise<void> => {
+    await api.delete(`/trainings/${id}`);
+  },
+
+  mark: async (id: number, key: string): Promise<void> => {
+    await api.put(`/trainings/${id}/people/${key}`);
+  },
+
+  unmark: async (id: number, key: string): Promise<void> => {
+    await api.delete(`/trainings/${id}/people/${key}`);
   },
 };
 

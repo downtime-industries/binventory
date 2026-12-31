@@ -121,6 +121,7 @@ const ItemStep = ({ id, go }: { id: number; go: (step: Step) => void }) => {
         {item.place || 'no place set'}
         {item.quantity > 1 && `, ${formatNumber(item.available)} of ${formatNumber(item.quantity)} here`}
       </p>
+      {item.training && <p className="mt-2 break-words text-title">Only for people trained for {item.training}.</p>}
 
       {item.available > 0 && (
         <div className="mt-8 flex flex-wrap items-center gap-4">
@@ -250,14 +251,21 @@ const WhoStep = ({ item, quantity, go }: { item: DeskItem; quantity: number; go:
             ))}
           </ul>
           {!shown.length && <p className="text-muted">Nobody by that name yet.</p>}
-          <Button
-            className={`${BIG} mt-6`}
-            variant="ghost"
-            disabled={take.isLoading}
-            onClick={() => setNewName(filter.trim())}
-          >
-            I'm not on the list
-          </Button>
+          {item.training ? (
+            // Someone new can't have been marked as trained yet.
+            <p className="mt-6 text-muted">
+              Not on the list? The people who run this have to add you, and mark you as trained for {item.training}.
+            </p>
+          ) : (
+            <Button
+              className={`${BIG} mt-6`}
+              variant="ghost"
+              disabled={take.isLoading}
+              onClick={() => setNewName(filter.trim())}
+            >
+              I'm not on the list
+            </Button>
+          )}
         </>
       )}
     </>

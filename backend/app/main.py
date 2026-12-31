@@ -37,6 +37,7 @@ from .routes import (
     oauth_server_router,
     security_router,
     tags_router,
+    trainings_router,
     webhooks_router,
     workspaces_router,
 )
@@ -95,6 +96,7 @@ app.include_router(desks_router, prefix="/api", tags=["Front desk"])
 app.include_router(webhooks_router, prefix="/api", tags=["Webhooks"])
 app.include_router(locations_router, prefix="/api", tags=["Locations"])
 app.include_router(tags_router, prefix="/api", tags=["Tags"])
+app.include_router(trainings_router, prefix="/api", tags=["Trainings"])
 app.include_router(workspaces_router, prefix="/api", tags=["Workspaces"])
 app.include_router(account_router, prefix="/api", tags=["Account"])
 app.include_router(security_router, prefix="/api", tags=["Account"])

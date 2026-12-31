@@ -7,7 +7,7 @@ from typing import Optional
 from sqlalchemy import func, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from ..models import Item, Loan, Membership, User, Workspace
+from ..models import Item, Loan, Membership, Person, User, Workspace
 from ..schemas import ItemOut, LoanOut, LoanStatus
 
 DELETED_ACCOUNT = "Deleted account"
@@ -23,6 +23,8 @@ class Borrower:
 
     name: Optional[str] = None
     user_id: Optional[int] = None
+    # For a name on the list of people without an account.
+    person_id: Optional[int] = None
 
 
 def _last_day_over() -> date:
@@ -80,13 +82,19 @@ async def member_as_borrower(session: AsyncSession, workspace_id: int, user_id: 
 
 
 async def find_borrower(session: AsyncSession, workspace_id: int, text: str) -> Borrower:
-    """The member with this email or name, or else just the name. A name two
+    """The member with this email or name, or the name on
+    the list of people without an account, or else just the name. A name two
     members share isn't linked to either."""
     wanted = text.casefold()
     rows = (await session.execute(_names().where(Membership.workspace_id == workspace_id))).all()
     matches = [r for r in rows if wanted in ((r.email or "").casefold(), r.username.casefold())]
     if not matches:
         matches = [r for r in rows if (r.name or "").casefold() == wanted]
+    if not matches:
+        people = await session.execute(select(Person.id, Person.name).where(Person.workspace_id == workspace_id))
+        found = [p for p in people if p.name.casefold() == wanted]
+        if len(found) == 1:
+            return Borrower(name=found[0].name, person_id=found[0].id)
     if len(matches) != 1:
         return Borrower(name=text)
     return Borrower(name=matches[0].name or matches[0].username, user_id=matches[0].user_id)

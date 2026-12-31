@@ -347,3 +347,18 @@ async def test_lending_migration_on_postgres(tmp_path):
     finally:
         await engine.dispose()
         await _admin_execute(f'DROP DATABASE IF EXISTS "{name}" WITH (FORCE)')
+
+
+def test_training_migration_keeps_search_working_and_can_be_undone(tmp_path):
+    db_path = tmp_path / "training.db"
+    env = {**os.environ, "DATA_DIR": str(tmp_path), "DATABASE_URL": f"sqlite+aiosqlite:///{db_path}"}
+    _alembic(env, "upgrade", "head")
+    _alembic(env, "downgrade", "9d2b6f4e1c85")
+    _alembic(env, "upgrade", "head")
+    with sqlite3.connect(db_path) as conn:
+        conn.execute("PRAGMA foreign_keys=ON")
+        conn.execute("INSERT INTO trainings (id, workspace_id, name) VALUES (1, 1, 'Laser')")
+        conn.execute("INSERT INTO items (name, workspace_id, quantity, cost, training_id) VALUES ('Cutter', 1, 1, 0, 1)")
+        assert conn.execute("SELECT count(*) FROM items_fts WHERE items_fts MATCH 'cutter'").fetchone() == (1,)
+        conn.execute("DELETE FROM trainings")
+        assert conn.execute("SELECT training_id FROM items").fetchall() == [(None,)]

@@ -555,6 +555,8 @@ def _item_to_dict(item: ItemOut, full: bool = False) -> dict:
         "url": item.url or None,
         "checked_out": out,
     }
+    if item.training:
+        data["needs_training"] = item.training.name
     if out:
         data["checked_out_at"] = item.checked_out_at.isoformat()
     if item.loans:

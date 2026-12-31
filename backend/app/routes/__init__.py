@@ -18,6 +18,7 @@ from .labels import router as labels_router
 from .report import router as report_router
 from .security import router as security_router
 from .tags import router as tags_router
+from .trainings import router as trainings_router
 from .webhooks import router as webhooks_router
 from .workspaces import router as workspaces_router
 
@@ -31,6 +32,7 @@ __all__ = [
     "locations_router",
     "security_router",
     "tags_router",
+    "trainings_router",
     "webhooks_router",
     "workspaces_router",
     "memberships_router",

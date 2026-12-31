@@ -52,6 +52,7 @@ async def get_tag_detail(session: AsyncSession, workspace_id: int, name: str) ->
             selectinload(Item.checked_out_from_location),
             selectinload(Item.tags),
             selectinload(Item.open_loans),
+            selectinload(Item.training),
         )
         .join(item_tags, item_tags.c.item_id == Item.id)
         .where(item_tags.c.tag_id == tag.id, Item.workspace_id == workspace_id)

@@ -76,14 +76,17 @@ async def list_people(session: AsyncSession, workspace_id: int) -> list[Person]:
     return sorted(rows, key=lambda person: (person.name.casefold(), person.id))
 
 
-async def list_names(session: AsyncSession, workspace_id: int) -> list[DeskPerson]:
-    """Everyone here, with an account or without."""
+async def list_names(session: AsyncSession, workspace_id: int, public: bool = True) -> list[DeskPerson]:
+    """Everyone here, with an account or without. `public` is for a shared screen."""
     members = await session.execute(
         select(Membership.user_id, Membership.name, User.username)
         .join(User, User.id == Membership.user_id)
         .where(Membership.workspace_id == workspace_id, User.username != API_TOKEN_USERNAME)
     )
-    names = [DeskPerson(key=f"m{m.user_id}", name=public_name(m.name or m.username)) for m in members]
+    names = [
+        DeskPerson(key=f"m{m.user_id}", name=public_name(m.name or m.username) if public else m.name or m.username)
+        for m in members
+    ]
     names += [DeskPerson(key=f"p{p.id}", name=p.name) for p in await list_people(session, workspace_id)]
     return sorted(names, key=lambda person: (person.name.casefold(), person.key))
 
@@ -118,7 +121,7 @@ async def find_borrower(session: AsyncSession, workspace_id: int, key: str) -> B
     person = await session.scalar(select(Person).where(Person.id == id, Person.workspace_id == workspace_id))
     if person is None:
         raise LoanError("That name isn't on the list any more")
-    return Borrower(name=person.name)
+    return Borrower(name=person.name, person_id=person.id)
 
 
 # --- What the tablet shows ---
@@ -141,4 +144,5 @@ def to_desk_item(item: ItemOut) -> DeskItem:
             DeskLoan(id=loan.id, quantity=loan.quantity, borrower_name=public_name(loan.borrower_name), due_on=loan.due_on)
             for loan in item.loans
         ],
+        training=item.training.name if item.training else None,
     )
