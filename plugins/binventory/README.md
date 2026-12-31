@@ -44,14 +44,8 @@ Claude Code matches servers by address, so this entry replaces the plugin's
 and the skills use it. The plugin has no token setting of its own because an
 unset one would send a broken header.
 
-For Codex, add the server yourself instead of installing the plugin. Set
-`BINVENTORY_TOKEN` in your environment and put this in `~/.codex/config.toml`:
-
-```toml
-[mcp_servers.binventory]
-url = "https://app.binventory.dev/mcp"
-bearer_token_env_var = "BINVENTORY_TOKEN"
-```
+For Codex, add the server yourself instead of installing the plugin. See
+[Codex setup](https://binventory.dev/docs/connect-an-agent#codex).
 
 ## What it sends
 
