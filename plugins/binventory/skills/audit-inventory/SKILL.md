@@ -17,7 +17,7 @@ Read everything, report, then change only what the user approves.
 
 ## Steps
 
-1. **Read it all.** Call `list_location` for the places and `list_items` for the items. `list_items` returns pages; keep going until you have the reported total. Call `list_tags` and `list_checked_out`. If no inventory is selected and the user has no key or token in this conversation, send them to https://binventory.dev/docs/connect-an-agent. Don't create a new one to audit.
+1. **Read it all.** Call `list_location` for the places and `list_items` for the items. `list_items` returns pages; keep going until you have the reported total. Call `list_tags` and `list_checked_out`. If no inventory is selected and you have no `inventory_key`, call `sign_in`. If nothing opens, send the user to https://binventory.dev/docs/connect-an-agent. Don't create a new one to audit.
 2. **Look for:**
    - **Duplicates:** same or near-same name ("HDMI cable", "HDMI cord 6ft"). The same thing in two places may be two things, so treat a match as a question.
    - **Unplaced:** no area, container or bin, and not checked out.

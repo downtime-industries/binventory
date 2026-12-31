@@ -6,6 +6,8 @@ import type {
   Attachment,
   AutocompleteResult,
   ClaimPreview,
+  ConnectedApp,
+  ConnectRequest,
   InvitationPreview,
   InviteOut,
   InventoryStats,
@@ -301,6 +303,29 @@ export const claimsAPI = {
 
   claim: async (token: string, keepAgentAccess: boolean): Promise<{ workspace_id: number }> => {
     const response = await api.post(`/claims/${encodeURIComponent(token)}`, { keep_agent_access: keepAgentAccess });
+    return response.data;
+  },
+};
+
+// Apps connected over OAuth, such as Claude or ChatGPT
+export const connectedAppsAPI = {
+  previewRequest: async (request: string): Promise<ConnectRequest> => {
+    const response = await api.get('/connect', { params: { request } });
+    return response.data;
+  },
+
+  approve: async (request: string, workspaceId: number, readOnly: boolean): Promise<string> => {
+    const response = await api.post('/connect', { request, workspace_id: workspaceId, read_only: readOnly });
+    return response.data.redirect_to;
+  },
+
+  list: async (): Promise<ConnectedApp[]> => {
+    const response = await api.get('/connected-apps');
+    return response.data;
+  },
+
+  disconnect: async (id: number): Promise<{ message: string }> => {
+    const response = await api.delete(`/connected-apps/${id}`);
     return response.data;
   },
 };

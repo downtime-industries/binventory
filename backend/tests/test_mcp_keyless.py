@@ -96,7 +96,7 @@ async def test_annotations():
         (None, None, "unknown"),
     ],
 )
-def test_caller_ip(header, peer, expected):
+def testcaller_ip(header, peer, expected):
     headers = [(b"cf-connecting-ip", header.encode())] if header else []
     scope = {"type": "http", "headers": headers, "client": (peer, 1) if peer else None}
-    assert mcp_keyless._caller_ip(scope) == expected
+    assert mcp_keyless.caller_ip(scope) == expected

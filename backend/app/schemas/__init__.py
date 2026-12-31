@@ -2,6 +2,7 @@ from .admin import AdminOverview, AdminUserList, AdminWorkspaceList, MeOut
 from .attachment import AttachmentOut
 from .auth import BillingTokenOut, LoginRequest, RegisterRequest, Token, TokenData
 from .claim import ClaimOut, ClaimPreview, ClaimRequest
+from .connected_app import ConnectApproval, ConnectedAppOut, ConnectReply, ConnectRequestOut
 from .detail import LocationDetail, TagDetail
 from .entitlement import EntitlementsOut, EntitlementsSet
 from .item import InventoryStats, ItemCheckIn, ItemCreate, ItemOut, ItemSort, ItemUpdate, SearchResult
@@ -33,6 +34,10 @@ __all__ = [
     "ClaimOut",
     "ClaimPreview",
     "ClaimRequest",
+    "ConnectApproval",
+    "ConnectReply",
+    "ConnectRequestOut",
+    "ConnectedAppOut",
     "AttachmentOut",
     "Token",
     "TokenData",

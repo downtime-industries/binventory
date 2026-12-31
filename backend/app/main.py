@@ -21,11 +21,13 @@ from .routes import (
     attachments_router,
     auth_password_router,
     claims_router,
+    connected_apps_router,
     internal_router,
     items_router,
     locations_router,
     mcp_credentials_router,
     memberships_router,
+    oauth_server_router,
     tags_router,
     workspaces_router,
 )
@@ -84,10 +86,12 @@ app.include_router(memberships_router, prefix="/api", tags=["Members"])
 app.include_router(claims_router, prefix="/api", tags=["Claims"])
 app.include_router(attachments_router, prefix="/api", tags=["Attachments"])
 app.include_router(mcp_credentials_router, prefix="/api", tags=["MCP Credentials"])
+app.include_router(connected_apps_router, prefix="/api", tags=["Connected Apps"])
 app.include_router(admin_router, prefix="/api", tags=["Admin"])
 app.include_router(internal_router, prefix="/api", tags=["Internal"])
 app.include_router(auth_router, prefix="/api/auth", tags=["Auth"])
 app.include_router(auth_password_router, prefix="/api/auth", tags=["Auth"])
+app.include_router(oauth_server_router, tags=["OAuth"])
 
 class _RewritePathASGI:
     """Forwards to `app` with scope["path"] rewritten to "/" first.
@@ -138,7 +142,9 @@ if static_root is not None:
     async def serve_frontend(path: str):
         # An unknown API route is a 404, not a page. It also has to look the
         # same as what auth/admin.py returns.
-        if path.startswith("api/"):
+        # Apps also probe for discovery documents we don't have, and a page in
+        # reply would look like a broken one.
+        if path.startswith(("api/", "oauth/", ".well-known/")):
             raise HTTPException(status_code=404)
         index_path = static_root / "index.html"
         # Resolve first, then require the result to still be inside
@@ -150,6 +156,7 @@ if static_root is not None:
         if candidate.is_relative_to(static_root) and candidate.is_file():
             return FileResponse(candidate)
         elif index_path.is_file():
-            return FileResponse(index_path)
+            # Another site must not be able to frame the page that approves apps.
+            return FileResponse(index_path, headers={"Content-Security-Policy": "frame-ancestors 'none'"})
         else:
             raise HTTPException(status_code=404, detail="Resource not found")

@@ -169,6 +169,8 @@ than one; omit it if you only have one):
 - `POST /api/mcp-credentials`: Create a workspace-bound MCP bearer token (owner only) - `{"name": "...", "scope": "read_only"|"read_write"}`, returns the raw `token` once
 - `GET /api/mcp-credentials`: List this workspace's MCP credentials (owner only) - never returns the raw token again
 - `DELETE /api/mcp-credentials/{id}`: Revoke an MCP credential immediately (owner only)
+- `GET /api/connected-apps`: List apps connected by signing in (owners see everyone's, members their own)
+- `DELETE /api/connected-apps/{id}`: Disconnect an app immediately
 
 ### Items
 - `GET /api/items`: List all items with optional filtering
@@ -209,9 +211,10 @@ agent harness, Claude Desktop, or any other MCP client, with tools such as
 `find_item`, `add_item`, `bulk_import` and `list_location` - see the "MCP Server"
 section in `GENERATION.md` for the tool list, how to run it, and how
 workspace access is resolved for each transport (a simple env var for the
-self-hosted stdio default; a revocable, workspace-bound bearer token you
-create from the "agent access" page for the HTTP transports a hosted,
-multi-workspace deployment uses).
+self-hosted stdio default; signing in with OAuth, or a revocable,
+workspace-bound bearer token from the "agent access" page, for the HTTP
+transports a hosted, multi-workspace deployment uses). Signing in needs
+`FRONTEND_URL` to be the exact address clients connect to.
 
 ## Hosted Deployment
 

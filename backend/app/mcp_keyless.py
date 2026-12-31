@@ -25,7 +25,7 @@ class Caller:
 _caller: ContextVar[Optional[Caller]] = ContextVar("mcp_keyless_caller", default=None)
 
 
-def _caller_ip(scope: Scope) -> str:
+def caller_ip(scope: Scope) -> str:
     peer = scope["client"][0] if scope.get("client") else "unknown"
     for value in (Headers(scope=scope).get("cf-connecting-ip"), peer):
         try:
@@ -44,7 +44,7 @@ def _caller_ip(scope: Scope) -> str:
 @contextmanager
 def calling_from(scope: Scope):
     user_agent = Headers(scope=scope).get("user-agent", "")
-    token = _caller.set(Caller(ip=_caller_ip(scope), user_agent=user_agent))
+    token = _caller.set(Caller(ip=caller_ip(scope), user_agent=user_agent))
     try:
         yield
     finally:

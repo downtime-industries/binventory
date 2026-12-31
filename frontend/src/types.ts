@@ -225,3 +225,23 @@ export interface AdminWorkspace {
   unclaimed: boolean;
   expires_at: string | null;
 }
+
+// An app asking to be connected. `host` is the site it proved it belongs to;
+// without one, `name` is only what the app calls itself.
+export interface ConnectRequest {
+  name: string;
+  host: string | null;
+  returns_to: string;
+  is_local: boolean;
+  wants_write: boolean;
+  cancel_url: string;
+}
+
+export interface ConnectedApp {
+  id: number;
+  name: string;
+  can_write: boolean;
+  connected_by: string;
+  connected_at: string;
+  last_used_at: string | null;
+}
