@@ -4,12 +4,14 @@ on:
   push:
     branches:
       - main
+    # Everything the Dockerfile copies in, and this file
     paths:
-      - 'templates/**'
-      - 'static/**'
-      - 'main.py'
+      - 'backend/**'
+      - 'frontend/**'
       - 'requirements.txt'
+      - 'constraints.txt'
       - 'Dockerfile'
+      - '.github/workflows/publish.yaml'
 
 jobs:
   build-and-push:
