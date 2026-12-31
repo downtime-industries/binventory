@@ -12,9 +12,10 @@ interface ItemListProps {
   onRetry: () => void;
   empty: ReactNode;
   pagination?: Pagination;
+  onOpen?: (item: Item) => void;
 }
 
-const ItemList = ({ items, isError, onRetry, empty, pagination }: ItemListProps) => {
+const ItemList = ({ items, isError, onRetry, empty, pagination, onOpen }: ItemListProps) => {
   const { isBorrower } = useRole();
   return (
     <Card tone="green">
@@ -34,7 +35,7 @@ const ItemList = ({ items, isError, onRetry, empty, pagination }: ItemListProps)
           </div>
           <ul className="divide-y">
             {items.map((item) => (
-              <ItemRow key={item.id} item={item} />
+              <ItemRow key={item.id} item={item} onOpen={onOpen} />
             ))}
           </ul>
           {pagination && <Pager {...pagination} />}

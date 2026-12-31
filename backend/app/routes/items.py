@@ -15,6 +15,7 @@ from ..schemas import (
     ItemSort,
     ItemUpdate,
     LocationBreadcrumb,
+    SearchClick,
     SearchResult,
 )
 from ..services.items import ItemError
@@ -22,6 +23,10 @@ from ..services.lending import LoanError
 from .viewing import show_items as _show
 
 router = APIRouter()
+
+
+def _searcher(access: Access) -> str:
+    return services.item_search.searcher(access.workspace_id, access.user_id)
 
 
 @router.get("/items", response_model=SearchResult)
@@ -32,10 +37,11 @@ async def get_items(
     skip: int = 0,
     limit: int = 100,
     unplaced: bool = False,
-    sort: ItemSort = ItemSort.newest,
+    sort: Optional[ItemSort] = None,
     session: AsyncSession = Depends(get_session),
     access: Access = Depends(get_access),
 ):
+    ranking = await services.item_search.rank(session, access.workspace_id, search, _searcher(access))
     items, total = await services.items.list_items(
         session,
         access.workspace_id,
@@ -46,8 +52,9 @@ async def get_items(
         limit=limit,
         unplaced=unplaced,
         sort=sort,
+        ranking=ranking,
     )
-    return {"items": _show(items, access), "total": total}
+    return {"items": _show(items, access), "total": total, "search_id": ranking and ranking.query_id}
 
 
 @router.get("/stats", response_model=InventoryStats)
@@ -115,6 +122,7 @@ async def update_item(
     item: ItemUpdate,
     session: AsyncSession = Depends(get_session),
     workspace_id: int = Depends(get_current_workspace),
+    access: Access = Depends(get_access),
 ):
     try:
         updated = await services.items.update_item(session, workspace_id, item_id, item)
@@ -122,6 +130,8 @@ async def update_item(
         raise HTTPException(status_code=400, detail=str(exc))
     if updated is None:
         raise HTTPException(status_code=404, detail="Item not found")
+    if (item.area, item.container, item.bin) != (None, None, None):
+        await services.item_search.used(session, workspace_id, _searcher(access), item_id, "move")
     return updated
 
 
@@ -158,6 +168,7 @@ async def check_out_item(
         raise HTTPException(status_code=400, detail=str(exc))
     if item is None:
         raise HTTPException(status_code=404, detail="Item not found")
+    await services.item_search.used(session, access.workspace_id, _searcher(access), item_id, "check_out")
     return _show([item], access)[0]
 
 
@@ -187,6 +198,7 @@ async def check_in_item(
         raise HTTPException(status_code=400, detail=str(exc))
     if item is None:
         raise HTTPException(status_code=404, detail="Item not found")
+    await services.item_search.used(session, access.workspace_id, _searcher(access), item_id, "check_in")
     return _show([item], access)[0]
 
 
@@ -210,3 +222,16 @@ async def search_autocomplete(
     access: Access = Depends(get_access),
 ):
     return await services.items.search_autocomplete(session, access.workspace_id, q, limit)
+
+
+@router.post("/search/clicks", status_code=202)
+async def record_search_click(
+    click: SearchClick,
+    session: AsyncSession = Depends(get_session),
+    access: Access = Depends(get_access),
+):
+    """Says which result of a search was opened, so that search gets better."""
+    await services.item_search.clicked(
+        session, access.workspace_id, _searcher(access), click.search_id, click.item_id
+    )
+    return {"message": "Thanks"}

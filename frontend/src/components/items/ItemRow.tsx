@@ -34,7 +34,7 @@ export const ItemThumb = ({ item }: { item: Item }) => {
 // Column template shared with the header row in ItemList.
 export const ITEM_COLUMNS = 'lg:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)_72px_104px]';
 
-const ItemRow = ({ item }: { item: Item }) => {
+const ItemRow = ({ item, onOpen }: { item: Item; onOpen?: (item: Item) => void }) => {
   const { itemLink } = useOverlayLinks();
 
   return (
@@ -48,7 +48,11 @@ const ItemRow = ({ item }: { item: Item }) => {
         <ItemThumb item={item} />
         <div className="min-w-0">
           {/* Stretched over the row, so the whole row opens the item. */}
-          <Link to={itemLink(item.id)} className="line-clamp-2 break-words font-medium after:absolute after:inset-0">
+          <Link
+            to={itemLink(item.id)}
+            onClick={() => onOpen?.(item)}
+            className="line-clamp-2 break-words font-medium after:absolute after:inset-0"
+          >
             {item.name}
           </Link>
           {item.tags.length > 0 && (

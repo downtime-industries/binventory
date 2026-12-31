@@ -48,6 +48,9 @@ services:
       # its plan there. Unused unless BILLING_HANDOFF_SECRET is set.
       - BILLING_INTERNAL_URL=${BILLING_INTERNAL_URL:-http://control-plane:8100}
       - KEYLESS_ENABLED=${KEYLESS_ENABLED:-false}
+      # Ranks search with Relevan. Local search until the key is set.
+      - RELEVAN_API_KEY=${RELEVAN_API_KEY:-}
+      - RELEVAN_INDEX=${RELEVAN_INDEX:-binventory-items}
       # Passed through only when set; defaults are in backend/app/core/config.py.
       - KEYLESS_CLAIM_DAYS
       - KEYLESS_MAX_ITEMS

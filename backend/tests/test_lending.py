@@ -99,6 +99,8 @@ def test_every_route_open_to_borrowers_is_on_this_list():
         ("DELETE", "/connected-apps/{app_id}"),
         ("POST", "/items/{item_id}/check-out"),
         ("POST", "/items/{item_id}/check-in"),
+        # Changes nothing here, and only counts for their own searches.
+        ("POST", "/search/clicks"),
     }
 
 

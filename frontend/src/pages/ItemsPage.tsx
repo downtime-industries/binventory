@@ -2,6 +2,7 @@ import { useSearchParams } from 'react-router-dom';
 import { XMarkIcon } from '@heroicons/react/24/outline';
 import ItemList from '../components/items/ItemList';
 import { Button, ButtonLink, EmptyState, PageHeader } from '../components/ui';
+import { itemsAPI } from '../api/api';
 import { useItems } from '../hooks/useItems';
 import { useLocationById } from '../hooks/useLocationDetail';
 import { useRole } from '../hooks/useRole';
@@ -12,6 +13,7 @@ import type { ItemSort } from '../types';
 const PER_PAGE = 25;
 
 const SORTS: Record<ItemSort, string> = {
+  relevance: 'best match',
   newest: 'newest first',
   updated: 'recently changed',
   name: 'name',
@@ -29,7 +31,9 @@ const ItemsPage = () => {
   const locationId = Number(params.get('location_id')) || undefined;
   const unplaced = params.has('unplaced') || undefined;
   const sortParam = params.get('sort') ?? '';
-  const sort = (sortParam in SORTS ? sortParam : 'newest') as ItemSort;
+  const defaultSort = search ? 'relevance' : 'newest';
+  const isSort = sortParam in SORTS && (search || sortParam !== 'relevance');
+  const sort = (isSort ? sortParam : defaultSort) as ItemSort;
   const page = Math.max(1, Number(params.get('page')) || 1);
 
   const { data: location } = useLocationById(locationId);
@@ -69,7 +73,7 @@ const ItemsPage = () => {
               <span className="whitespace-nowrap">sort by</span>
               <select value={sort} onChange={(e) => setParam('sort', e.target.value)} className="input">
                 {Object.entries(SORTS)
-                  .filter(([value]) => !isBorrower || value !== 'value')
+                  .filter(([value]) => (!isBorrower || value !== 'value') && (search || value !== 'relevance'))
                   .map(([value, label]) => (
                   <option key={value} value={value}>
                     {label}
@@ -102,6 +106,7 @@ const ItemsPage = () => {
         items={data?.items}
         isError={isError}
         onRetry={() => refetch()}
+        onOpen={(item) => data?.search_id && itemsAPI.recordSearchClick(data.search_id, item.id)}
         pagination={{
           page,
           perPage: PER_PAGE,

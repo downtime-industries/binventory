@@ -8,7 +8,7 @@ from sqlalchemy.orm import selectinload
 
 from ..models import Item, Loan, Location, LocationType, Tag, Training, item_tags
 from ..schemas import InventoryStats, ItemCreate, ItemOut, ItemSort, ItemUpdate, TagRef, TrainingRef
-from . import keyless, lending, trainings, webhooks
+from . import item_search, keyless, lending, search_index, trainings, webhooks
 from .attachments import delete_files, list_attachments_for_item, to_attachment_out
 from .locations import (
     get_breadcrumb,
@@ -28,6 +28,17 @@ _SORT_ORDER = {
     ItemSort.quantity: (Item.quantity.desc(), Item.id.desc()),
     ItemSort.value: ((Item.quantity * Item.cost).desc(), Item.id.desc()),
 }
+
+
+def _relevance_order(search: str, ranking: Optional[item_search.Ranking]):
+    order = [case((func.lower(Item.serial_number) == search.lower(), 0), else_=1)]
+    if ranking and ranking.ids:
+        positions = {item_id: position for position, item_id in enumerate(ranking.ids)}
+        order.append(case(positions, value=Item.id, else_=len(positions)))
+    order.append(
+        case((Item.name.ilike(search), 0), (Item.name.ilike(f"{search}%"), 1), (Item.name.ilike(f"%{search}%"), 2), else_=3)
+    )
+    return *order, Item.id.desc()
 
 
 class ItemError(ValueError):
@@ -210,8 +221,13 @@ async def list_items(
     skip: int = 0,
     limit: int = 100,
     unplaced: bool = False,
-    sort: ItemSort = ItemSort.newest,
+    sort: Optional[ItemSort] = None,
+    ranking: Optional[item_search.Ranking] = None,
 ) -> tuple[list[ItemOut], int]:
+    """Without a sort, the best match comes first in a search, and the newest
+    otherwise. `ranking` is what hosted search made of the same search. It adds
+    to what we find ourselves, which has what it was never sent (serial
+    numbers) or hasn't been sent yet."""
     stmt = _item_query(workspace_id)
 
     if location_id is not None:
@@ -233,6 +249,7 @@ async def list_items(
 
     if search:
         ids = await _search_item_ids(session, workspace_id, search)
+        ids.update(ranking.ids if ranking else ())
         if not ids:
             return [], 0
         stmt = stmt.where(Item.id.in_(ids))
@@ -240,7 +257,11 @@ async def list_items(
     count_stmt = select(func.count()).select_from(stmt.with_only_columns(Item.id).subquery())
     total = (await session.execute(count_stmt)).scalar_one()
 
-    stmt = stmt.order_by(*_SORT_ORDER[sort]).offset(skip).limit(limit)
+    if search and sort in (None, ItemSort.relevance):
+        order = _relevance_order(search, ranking)
+    else:
+        order = _SORT_ORDER.get(sort, _SORT_ORDER[ItemSort.newest])
+    stmt = stmt.order_by(*order).offset(skip).limit(limit)
     items = (await session.execute(stmt)).scalars().unique().all()
 
     return [await to_item_out(session, item) for item in items], total
@@ -340,6 +361,7 @@ async def _save(
     await session.refresh(item, attribute_names=["updated_at", "open_loans"])
     out = await to_item_out(session, item)
     await webhooks.queue(session, item.workspace_id, event, out, loan and lending.to_loan_out(loan))
+    await search_index.queue(session, [item.id])
     if commit:
         await session.commit()
     return out
@@ -566,6 +588,13 @@ async def search_autocomplete(session: AsyncSession, workspace_id: int, q: str, 
     )
     item_names.update(row[0] for row in name_rows.all())
 
+    # Suggested by hosted search, best first, if they still exist.
+    suggested = await item_search.complete_names(workspace_id, q, limit)
+    if suggested:
+        stmt = select(Item.name).where(Item.workspace_id == workspace_id, Item.name.in_(suggested)).distinct()
+        existing = set(await session.scalars(stmt))
+        suggested = [name for name in dict.fromkeys(suggested) if name in existing]
+
     areas = await list_locations(session, workspace_id, type=LocationType.area, search=q)
     containers = await list_locations(session, workspace_id, type=LocationType.container, search=q)
     bins = await list_locations(session, workspace_id, type=LocationType.bin, search=q)
@@ -579,7 +608,7 @@ async def search_autocomplete(session: AsyncSession, workspace_id: int, q: str, 
     tags = tag_rows.scalars().all()
 
     return {
-        "items": sorted(item_names, key=str.lower)[:limit],
+        "items": list(dict.fromkeys([*suggested, *sorted(item_names, key=str.lower)]))[:limit],
         "areas": [{"id": a.id, "name": a.name} for a in areas[:limit]],
         "containers": [
             {"id": c.id, "name": c.name, "parent_name": c.parent_name} for c in containers[:limit]

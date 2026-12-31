@@ -349,6 +349,10 @@ class Inventory:
     user_id: Optional[int] = None
     is_borrower: bool = False
 
+    @property
+    def searcher(self) -> str:
+        return services.item_search.searcher(self.workspace_id, self.user_id)
+
     def reply(self, data: dict) -> dict:
         """Adds the claim link for the agent to pass on, while there is one."""
         return {**data, "message": self.message} if self.message else data
@@ -674,7 +678,10 @@ async def find_item(
     Example: find_item(query="hdmi cable") finds "HDMI cord, 6ft" in "Garage > Shelf > Bin 3".
     """
     async with open_inventory(inventory_key) as inv:
-        result = await services.search.search_items(inv.session, inv.workspace_id, query)
+        ranking = await services.item_search.rank(inv.session, inv.workspace_id, query, inv.searcher)
+        result = services.item_search.merge(
+            await services.search.search_items(inv.session, inv.workspace_id, query), ranking
+        )
 
         async def show(hits) -> list[dict]:
             shown = []
@@ -787,6 +794,7 @@ async def move_item(
         )
         if moved is None:
             raise _no_item(item_id)
+        await services.item_search.used(inv.session, inv.workspace_id, inv.searcher, item_id, "move")
         return inv.reply({"moved": _item_to_dict(moved), "moved_from": before, **_new_places(places)})
 
 
@@ -907,6 +915,7 @@ async def check_out_item(
             raise ValueError(f"{exc}. Call again with a different `due`.")
         if item is None:
             raise _no_item(item_id)
+        await services.item_search.used(inv.session, inv.workspace_id, inv.searcher, item_id, "check_out")
         return inv.reply({"checked_out": _item_to_dict(item)})
 
 
@@ -959,6 +968,7 @@ async def check_in_item(
         )
         if item is None:
             raise _no_item(item_id)
+        await services.item_search.used(inv.session, inv.workspace_id, inv.searcher, item_id, "check_in")
         return inv.reply({"checked_in": _item_to_dict(item), **_new_places(places)})
 
 
@@ -1034,7 +1044,9 @@ async def get_item(item_id: ItemId, inventory_key: InventoryKey = None) -> dict:
     Example: get_item(item_id=12)
     """
     async with open_inventory(inventory_key) as inv:
-        return inv.reply({"item": _item_to_dict(await _get_item(inv, item_id), full=True)})
+        item = await _get_item(inv, item_id)
+        await services.item_search.opened_by_agent(inv.session, inv.workspace_id, inv.searcher, item_id)
+        return inv.reply({"item": _item_to_dict(item, full=True)})
 
 
 @_tool("Look in a place", read_only=True)

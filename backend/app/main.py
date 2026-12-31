@@ -41,7 +41,7 @@ from .routes import (
     webhooks_router,
     workspaces_router,
 )
-from .services import keyless, webhooks
+from .services import keyless, relevan, search_index, webhooks
 
 # Mounted below at /mcp so the MCP HTTP transport rides the same process,
 # port, and Cloudflare Tunnel route as the REST API - no separate
@@ -73,6 +73,8 @@ async def lifespan(app: FastAPI):
         if config.KEYLESS_ENABLED:
             await stack.enter_async_context(keyless.expiry_task(AsyncSessionLocal))
         await stack.enter_async_context(webhooks.delivery_task(AsyncSessionLocal))
+        if relevan.enabled():
+            await stack.enter_async_context(search_index.sync_task(AsyncSessionLocal))
         yield
 
 

@@ -3,10 +3,12 @@ import uuid
 from typing import AsyncGenerator, Optional
 from urllib.parse import urlsplit, urlunsplit
 
+import pytest
 import pytest_asyncio
 from sqlalchemy import event, text
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
 
+from app.core import config
 from app.database.fts import ITEMS_FTS_STATEMENTS, ITEMS_POSTGRES_SEARCH_STATEMENTS
 from app.models import Base, Workspace
 from app.storage.local import LocalStorageBackend
@@ -35,6 +37,12 @@ async def _admin_execute(statement: str) -> None:
             await conn.execute(text(statement))
     finally:
         await admin_engine.dispose()
+
+
+@pytest.fixture(autouse=True)
+def _local_search(monkeypatch):
+    """Whatever is in .env, tests never send anything to the real service."""
+    monkeypatch.setattr(config, "RELEVAN_API_KEY", "")
 
 
 @pytest_asyncio.fixture(params=DIALECTS)

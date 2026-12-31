@@ -40,6 +40,8 @@ EXPECTED_TABLES = {
     "memberships",
     "connected_apps",
     "connected_app_tokens",
+    "search_documents",
+    "search_queries",
 }
 
 EXPECTED_TRIGGERS = {"items_ai", "items_ad", "items_au"}

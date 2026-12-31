@@ -11,6 +11,7 @@ from ..core.config import MAX_ATTACHMENT_SIZE_BYTES
 from ..models import Attachment
 from ..schemas import AttachmentOut
 from ..storage import get_storage_backend
+from . import search_index
 from .entitlements import EntitlementLimitError, get_effective_entitlements
 
 logger = logging.getLogger(__name__)
@@ -105,6 +106,8 @@ async def create_attachment(
         original_filename=original_filename,
     )
     session.add(attachment)
+    if item_id is not None:
+        await search_index.queue(session, [item_id])
     await session.commit()
     return attachment
 
@@ -168,6 +171,8 @@ async def delete_attachment(session: AsyncSession, workspace_id: int, attachment
     await delete_files([attachment])
 
     await session.delete(attachment)
+    if attachment.item_id is not None:
+        await search_index.queue(session, [attachment.item_id])
     await session.commit()
     return True
 

@@ -121,6 +121,12 @@ def _build_synonyms() -> dict[str, set[str]]:
 _SYNONYM_TABLE = _build_synonyms()
 
 
+def other_names(text: str) -> str:
+    """Other words for the things in this text: "cord lead" for "HDMI cable"."""
+    stems = [stem(w) for w in words(text)]
+    return " ".join(sorted({s for w in _with_joined(stems) for s in _SYNONYM_TABLE.get(w, ())} - set(stems)))
+
+
 def _with_joined(stems: list[str]) -> set[str]:
     """The words, plus neighbours joined up, so "tool box" meets "toolbox"."""
     return {*stems, *(a + b for a, b in zip(stems, stems[1:]))}

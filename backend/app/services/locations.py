@@ -7,7 +7,7 @@ from sqlalchemy.orm import selectinload
 
 from ..models import ALLOWED_PARENT_TYPES, Attachment, Item, Location, LocationType, RecentItemLocation
 from ..schemas import LocationBreadcrumb, LocationDetail, LocationRef, LocationSummary
-from . import keyless
+from . import keyless, search_index
 from .attachments import delete_files, list_attachments_for_location, to_attachment_out
 
 CHILD_PREVIEW_LIMIT = 6
@@ -367,6 +367,7 @@ async def update_location(
         location.parent_id = parent_id
 
     await session.flush()
+    await search_index.queue_places(session, await get_descendant_ids(session, workspace_id, location.id))
     await session.commit()
     await session.refresh(location)
     return location
@@ -382,6 +383,7 @@ async def delete_location(session: AsyncSession, workspace_id: int, location_id:
         Attachment.workspace_id == workspace_id, Attachment.location_id.in_({location_id, *going})
     )
     await delete_files(list((await session.scalars(photos)).all()))
+    await search_index.queue_places(session, {location_id, *going})
     await session.execute(
         delete(Location).where(Location.id == location_id, Location.workspace_id == workspace_id)
     )

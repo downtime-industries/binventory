@@ -235,6 +235,11 @@ export const itemsAPI = {
     return response.data;
   },
 
+  // Which result was opened. Nobody waits for it, or needs to know if it fails.
+  recordSearchClick: (searchId: string, itemId: number): void => {
+    api.post('/search/clicks', { search_id: searchId, item_id: itemId }).catch(() => {});
+  },
+
   getRecentLocations: async (): Promise<LocationBreadcrumb[]> => {
     const response = await api.get('/items/recent-locations');
     return response.data;
