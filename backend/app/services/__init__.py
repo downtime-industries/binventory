@@ -1,4 +1,16 @@
-from . import admin, attachments, entitlements, items, keyless, locations, mcp_credentials, tags, workspaces
+from . import (
+    admin,
+    attachments,
+    entitlements,
+    items,
+    keyless,
+    locations,
+    mcp_credentials,
+    places,
+    search,
+    tags,
+    workspaces,
+)
 
 __all__ = [
     "admin",
@@ -8,6 +20,8 @@ __all__ = [
     "keyless",
     "locations",
     "mcp_credentials",
+    "places",
+    "search",
     "tags",
     "workspaces",
 ]

@@ -78,9 +78,36 @@ The API keeps a reasonable number of endpoints by treating areas/containers/bins
 MCP Server
 ========================
 `backend/app/mcp_server.py` exposes the inventory as MCP tools for a custom
-agent harness (or Claude Desktop, or any other MCP client): `list_items`,
-`get_item`, `create_item`, `update_item`, `delete_item`, `list_locations`,
-`get_location`, `list_tags`, `get_tag`, and `search_inventory`.
+agent harness (or Claude Desktop, or any other MCP client). They are shaped
+around what an agent is asked to do, not around the database tables:
+
+| Tool | For |
+| --- | --- |
+| `find_item(query)` | "Where is my X?" - copes with typos, plurals and other words for the same thing |
+| `add_item`, `bulk_import(items, dry_run, skip_duplicates)` | Recording one item, or up to 200 from a photo or CSV (all rows or none) |
+| `move_item`, `update_item`, `remove_item` | Changing where it is, changing its details, deleting it |
+| `check_out_item`, `check_in_item`, `list_checked_out` | Items taken out to use |
+| `list_location(name or location_id)` | What's in a room, shelf or bin; an overview with no arguments |
+| `list_items`, `get_item`, `list_tags` | Filtering and paging, one item in full, all tags |
+
+- **`inventory_key`**: every tool accepts one. It is only needed on a
+  connection with no token: the agent calls `create_inventory`, then passes the
+  key it returns to every other tool. Replies carry a `message` with the claim
+  link to pass on until the inventory is claimed. A bearer token always wins
+  over an `inventory_key`.
+- **Places** are given by name and matched to existing ones ignoring capitals.
+  A level left out is filled in when only one place fits, and the call is
+  refused with the options when several do (`services/places.py`).
+- **Search** (`services/search.py`) scores every item in the workspace in
+  memory, about 0.2s for 5,000 items. It is separate from the web app's search. A match is
+  only claimed when the words are really accounted for; anything weaker comes
+  back under `suggestions`.
+- **Annotations**: each tool says whether it is read-only or destructive.
+  Arguments a tool doesn't have are refused rather than ignored.
+
+A new tool must get its session from `open_inventory(inventory_key,
+write=...)`, which picks the workspace and checks the credential's role, and
+return its result through `inv.reply(...)`.
 
 It talks directly to the same database as the FastAPI app (via
 `DATABASE_URL`/`DATA_DIR`) rather than going over HTTP, so it can run
@@ -126,7 +153,7 @@ MCP_TRANSPORT=streamable-http MCP_PORT=8765 python -m app.mcp_server   # HTTP tr
 - **streamable-http / sse** (what a hosted, multi-workspace deployment uses,
   so one running server serves every customer) instead require a
   per-request `Authorization: Bearer <token>` header, checked against the
-  `mcp_credentials` table. Create one from the workspace's "MCP Access" page
+  `mcp_credentials` table. Create one from the workspace's "agent access" page
   (or `POST /api/mcp-credentials`, owner only) - it's scoped to exactly one
   workspace and to a role, `read_only` or `read_write`, and is independently
   revocable (`DELETE /api/mcp-credentials/{id}`) with immediate effect. Only
@@ -143,10 +170,10 @@ MCP_TRANSPORT=streamable-http MCP_PORT=8765 python -m app.mcp_server   # HTTP tr
   single-table bearer-token model instead of full OAuth (which FastMCP's
   built-in `auth=`/`token_verifier=` support is designed around, and which
   is more machinery than a revocable API key needs here). `list_items` and
-  friends resolve their workspace via `_resolve_workspace_id()`, which
-  checks that contextvar first and only falls back to the stdio behavior
-  above if it's unset; the three mutating tools additionally call
-  `_require_write_access()`, which rejects `read_only` credentials.
+  friends resolve their workspace via `open_inventory()`, which checks that
+  contextvar first and only falls back to the stdio behavior above if it's
+  unset; tools that change data pass `write=True`, which rejects `read_only`
+  credentials.
 
 Binventory Data Model
 ========================

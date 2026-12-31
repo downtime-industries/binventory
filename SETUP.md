@@ -205,11 +205,12 @@ pointing at the endpoints above - there's no separate "list attachments" call.
 ## MCP Server
 
 The same inventory is also exposed as an MCP server for use with a custom
-agent harness, Claude Desktop, or any other MCP client - see the "MCP Server"
+agent harness, Claude Desktop, or any other MCP client, with tools such as
+`find_item`, `add_item`, `bulk_import` and `list_location` - see the "MCP Server"
 section in `GENERATION.md` for the tool list, how to run it, and how
 workspace access is resolved for each transport (a simple env var for the
 self-hosted stdio default; a revocable, workspace-bound bearer token you
-create from the "MCP Access" page for the HTTP transports a hosted,
+create from the "agent access" page for the HTTP transports a hosted,
 multi-workspace deployment uses).
 
 ## Hosted Deployment

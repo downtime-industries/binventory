@@ -63,6 +63,6 @@ async def test_each_request_uses_its_own_token(connect, session, workspace_id, o
     async with connect() as client:
         _, a = await mcp_credentials.create_credential(session, workspace_id, "a", MCPCredentialScope.read_write)
         _, b = await mcp_credentials.create_credential(session, other_workspace_id, "b", MCPCredentialScope.read_write)
-        await _call(client, "create_item", {"name": "OnlyInA"}, {"Authorization": f"Bearer {a}"})
+        await _call(client, "add_item", {"name": "OnlyInA"}, {"Authorization": f"Bearer {a}"})
         assert "OnlyInA" in (await _call(client, "list_items", headers={"Authorization": f"Bearer {a}"})).text
         assert "OnlyInA" not in (await _call(client, "list_items", headers={"Authorization": f"Bearer {b}"})).text

@@ -175,34 +175,6 @@ async def test_resolve_workspace_id_raises_when_ambiguous(session, workspace_id,
         await mcp_server._resolve_workspace_id(session)
 
 
-def test_require_write_access_allows_read_write():
-    ctx_token = mcp_server._mcp_auth_ctx.set(
-        mcp_server._MCPAuthContext(workspace_id=1, scope=MCPCredentialScope.read_write)
-    )
-    try:
-        mcp_server._require_write_access()  # must not raise
-    finally:
-        mcp_server._mcp_auth_ctx.reset(ctx_token)
-
-
-def test_require_write_access_blocks_read_only():
-    ctx_token = mcp_server._mcp_auth_ctx.set(
-        mcp_server._MCPAuthContext(workspace_id=1, scope=MCPCredentialScope.read_only)
-    )
-    try:
-        with pytest.raises(ValueError, match="read-only"):
-            mcp_server._require_write_access()
-    finally:
-        mcp_server._mcp_auth_ctx.reset(ctx_token)
-
-
-def test_require_write_access_allows_stdio_with_no_auth_context():
-    """No auth context at all means stdio transport (trusted local
-    subprocess) - full access, matching pre-Phase-5 behavior."""
-    assert mcp_server._mcp_auth_ctx.get() is None
-    mcp_server._require_write_access()  # must not raise
-
-
 # --- Connections without a token (keyless) ---
 
 
