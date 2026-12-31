@@ -1,0 +1,20 @@
+{
+  "name": "binventory",
+  "interface": {
+    "displayName": "Binventory"
+  },
+  "plugins": [
+    {
+      "name": "binventory",
+      "source": {
+        "source": "local",
+        "path": "./plugins/binventory"
+      },
+      "policy": {
+        "installation": "AVAILABLE",
+        "authentication": "ON_INSTALL"
+      },
+      "category": "Productivity"
+    }
+  ]
+}
