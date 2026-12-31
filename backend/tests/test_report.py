@@ -2,6 +2,8 @@
 holds up with awkward data."""
 
 import io
+import shutil
+import subprocess
 from datetime import date, datetime, timedelta, timezone
 
 import pytest
@@ -187,6 +189,23 @@ def test_awkward_items_still_print():
         {"png": see_through.getvalue(), "bad": b"not an image"},
     )
     assert pdf.startswith(b"%PDF-")
+
+
+@pytest.mark.skipif(
+    not shutil.which("pdftotext") or not report_pdf.FALLBACK_FONTS["droid"].exists(),
+    reason="needs pdftotext and the fallback fonts",
+)
+def test_text_after_other_alphabets_is_readable():
+    # Each of these ends a line in a fallback font, with our own font next.
+    things = [
+        ReportItem(name="電気ケトル", section="a", place="a", cost=40),
+        ReportItem(name="Чайник 茶", section="a", place="象", cost=51, brand="象印", model="M-1"),
+        ReportItem(name="Pot", section="a", place="a", cost=62, description="電" * 90 + " plain ending"),
+    ]
+    pdf = report_pdf.render(Report(items=things, day=date(2026, 12, 31), address="東京", policy_number="P-9"), {})
+    text = subprocess.run(["pdftotext", "-layout", "-", "-"], input=pdf, capture_output=True, check=True).stdout.decode()
+    for expected in ("電気ケトル", "$40.00", "$51.00", "$62.00", "象印", "M-1", "plain ending", "P-9"):
+        assert expected in text
 
 
 def test_same_name_places_group_once():
