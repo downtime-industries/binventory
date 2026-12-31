@@ -96,8 +96,20 @@ async def get_current_user_optional(token: Optional[str] = Depends(oauth2_scheme
         return None
 
 
+def _github_is_set_up() -> bool:
+    return bool(GITHUB_CLIENT_ID and GITHUB_CLIENT_SECRET)
+
+
+@router.get("/methods")
+async def sign_in_methods():
+    """Public: what the sign-in page can offer besides a password."""
+    return {"github": _github_is_set_up()}
+
+
 @router.get("/login")
 async def login(request: Request):
+    if not _github_is_set_up():
+        raise HTTPException(status_code=404, detail="Signing in with GitHub isn't set up here.")
     redirect_uri = request.url_for("auth_callback")
     return await oauth.github.authorize_redirect(request, redirect_uri)
 

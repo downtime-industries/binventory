@@ -170,3 +170,14 @@ async def test_accept_without_password_or_auth_is_rejected(client, workspace_id)
 
     resp = await client.post(f"/api/invitations/{invite_token}/accept", json={})
     assert resp.status_code == 400
+
+
+async def test_github_is_only_offered_when_set_up(client, monkeypatch):
+    monkeypatch.setattr("app.auth.oauth.GITHUB_CLIENT_ID", "")
+    assert (await client.get("/api/auth/methods")).json() == {"github": False}
+    assert (await client.get("/api/auth/login")).status_code == 404
+
+    monkeypatch.setattr("app.auth.oauth.GITHUB_CLIENT_ID", "id")
+    monkeypatch.setattr("app.auth.oauth.GITHUB_CLIENT_SECRET", "secret")
+    assert (await client.get("/api/auth/methods")).json() == {"github": True}
+    assert (await client.get("/api/auth/login")).status_code == 302

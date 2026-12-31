@@ -150,7 +150,8 @@ A database-only backup will restore items whose photos resolve to nothing.
 ### Authentication
 - `POST /api/auth/register`: Create an account with email + password
 - `POST /api/auth/login`: Log in with email + password
-- `GET /api/auth/login`: GitHub OAuth login (optional secondary login method)
+- `GET /api/auth/methods`: Whether signing in with GitHub is set up - `{github}`
+- `GET /api/auth/login`: GitHub OAuth login (optional, 404 unless `GITHUB_CLIENT_ID` and `GITHUB_CLIENT_SECRET` are set)
 - `GET /api/auth/callback`: GitHub OAuth callback
 
 - `GET /api/me`: The signed-in account - `{username, email, is_admin}`

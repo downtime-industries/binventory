@@ -91,6 +91,11 @@ function storeToken(token: string) {
 
 // Auth API
 export const authAPI = {
+  getMethods: async (): Promise<{ github: boolean }> => {
+    const response = await api.get('/auth/methods');
+    return response.data;
+  },
+
   login: async () => {
     window.location.href = `${API_URL}/auth/login`;
   },
