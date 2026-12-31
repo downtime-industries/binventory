@@ -76,3 +76,15 @@ def _persistent_secret_key() -> str:
 
 
 SECRET_KEY = _persistent_secret_key()
+
+
+# Lets an agent start an inventory over MCP with no account (see
+# services/keyless.py). Off by default: a self-hosted install shouldn't
+# accept anonymous writes unless its operator asks for that.
+KEYLESS_ENABLED = os.environ.get("KEYLESS_ENABLED", "").lower() in ("1", "true", "yes")
+
+# Who may open the site-wide admin page, as comma-separated account emails.
+# Empty by default, which means nobody.
+ADMIN_EMAILS = frozenset(
+    email.strip().lower() for email in os.environ.get("ADMIN_EMAILS", "").split(",") if email.strip()
+)

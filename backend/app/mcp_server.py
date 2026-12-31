@@ -47,24 +47,32 @@ revocable, mirroring how the hosted API's own tokens work. Create one via
 import asyncio
 import contextvars
 import os
+from contextlib import asynccontextmanager
 from dataclasses import dataclass
 from typing import Optional
 
 import uvicorn
 from mcp.server.fastmcp import FastMCP
 from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession
 from starlette.applications import Starlette
 from starlette.responses import JSONResponse
 from starlette.types import ASGIApp, Receive, Scope, Send
 
 from . import services
+from .core import config
 from .database.session import AsyncSessionLocal, init_db
 from .models import MCPCredentialScope, Workspace
 from .schemas import ItemCreate, ItemUpdate, LocationType
+from .services import keyless
 from .services.items import ItemError
 
 mcp = FastMCP(
     "Binventory",
+    # Each request stands alone. A stateful session keeps running as whoever
+    # opened it, so a caller whose token was revoked could drop the header and
+    # carry on as an anonymous one. This also survives a server restart.
+    stateless_http=True,
     instructions=(
         "Tools for querying and managing a physical inventory of items stored "
         "in a hierarchy of areas, containers, and bins. Items can also carry "
@@ -83,6 +91,10 @@ class _MCPAuthContext:
     workspace_id: int
     scope: MCPCredentialScope
 
+
+# Set for an HTTP request that sent no token. It must never be confused with
+# "no context at all", which means a trusted stdio process.
+_mcp_anonymous: contextvars.ContextVar[bool] = contextvars.ContextVar("mcp_anonymous", default=False)
 
 _mcp_auth_ctx: contextvars.ContextVar[Optional[_MCPAuthContext]] = contextvars.ContextVar(
     "mcp_auth_ctx", default=None
@@ -107,6 +119,16 @@ class MCPTokenAuthMiddleware:
 
         headers = dict(scope["headers"])
         auth_header = headers.get(b"authorization", b"").decode("latin-1")
+        if not auth_header and config.KEYLESS_ENABLED:
+            # Let the client connect and list tools. Every tool that touches
+            # data still needs an inventory_key - see open_inventory.
+            anonymous_token = _mcp_anonymous.set(True)
+            try:
+                await self.app(scope, receive, send)
+            finally:
+                _mcp_anonymous.reset(anonymous_token)
+            return
+
         if not auth_header.lower().startswith("bearer "):
             response = JSONResponse({"error": "missing bearer token"}, status_code=401)
             await response(scope, receive, send)
@@ -115,6 +137,8 @@ class MCPTokenAuthMiddleware:
         token = auth_header[len("bearer "):]
         async with AsyncSessionLocal() as session:
             credential = await services.mcp_credentials.get_credential_by_token(session, token)
+            if credential is not None and not await _claim_is_active(session, credential.workspace_id):
+                credential = None
             if credential is not None:
                 # Re-checked on every request (not just at credential
                 # creation) so a plan downgrade revokes MCP access
@@ -144,6 +168,67 @@ class MCPTokenAuthMiddleware:
             await self.app(scope, receive, send)
         finally:
             _mcp_auth_ctx.reset(ctx_token)
+
+
+NEEDS_KEY = (
+    "No inventory selected. Call create_inventory to start one without an account, "
+    "then pass the inventory_key it returns to every other tool. If the user already "
+    "has an account, they can create a token on the Agent access page instead."
+)
+
+
+async def _claim_is_active(session, workspace_id: int) -> bool:
+    claim = await keyless.get_claim(session, workspace_id)
+    return claim is None or keyless.is_active(claim)
+
+
+@dataclass
+class Inventory:
+    """One tool call's access to one workspace."""
+
+    session: AsyncSession
+    workspace_id: int
+    message: Optional[str]
+
+    def reply(self, data: dict) -> dict:
+        """Adds the claim link for the agent to pass on, while there is one."""
+        return {**data, "message": self.message} if self.message else data
+
+
+@asynccontextmanager
+async def open_inventory(inventory_key: Optional[str] = None, write: bool = False):
+    """Resolves which workspace a tool call may use, and checks its scope.
+
+    A bearer token on the connection wins, and an inventory_key alongside it
+    is ignored rather than allowed to switch workspaces.
+    """
+    async with AsyncSessionLocal() as session:
+        ctx = _mcp_auth_ctx.get()
+        if ctx is None and _mcp_anonymous.get():
+            if not inventory_key:
+                raise ValueError(NEEDS_KEY)
+            credential = await services.mcp_credentials.get_credential_by_token(session, inventory_key)
+            if credential is None or not await _claim_is_active(session, credential.workspace_id):
+                raise ValueError(
+                    "That inventory_key is unknown, revoked or expired. Check it matches the one "
+                    "create_inventory returned, or call create_inventory to start again."
+                )
+            effective = await services.entitlements.get_effective_entitlements(
+                session, credential.workspace_id
+            )
+            if not effective.mcp_enabled:
+                raise ValueError("Agent access isn't included in this inventory's current plan.")
+            ctx = _MCPAuthContext(workspace_id=credential.workspace_id, scope=credential.scope)
+
+        if write and ctx is not None and ctx.scope == MCPCredentialScope.read_only:
+            raise ValueError(
+                "This key is read-only, so it can't make changes. Ask the user for a "
+                "read and write token from the Agent access page."
+            )
+
+        workspace_id = ctx.workspace_id if ctx else await _resolve_workspace_id(session)
+        claim = await keyless.get_claim(session, workspace_id)
+        yield Inventory(session, workspace_id, keyless.handoff_message(claim))
 
 
 def _item_to_dict(item) -> dict:
@@ -194,6 +279,9 @@ async def _resolve_workspace_id(session) -> int:
         # HTTP transport: workspace comes from the caller's credential,
         # never from anything client-supplied beyond the bearer token.
         return auth_ctx.workspace_id
+
+    if _mcp_anonymous.get():
+        raise ValueError(NEEDS_KEY)
 
     env_value = os.environ.get("MCP_WORKSPACE_ID")
     if env_value:

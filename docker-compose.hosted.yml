@@ -34,6 +34,8 @@ services:
       # wrong once the app is reachable at a real domain through the tunnel
       # (used for links and CORS/redirects) - override it here.
       - FRONTEND_URL=${FRONTEND_URL:?}
+      - KEYLESS_ENABLED=${KEYLESS_ENABLED:-false}
+      - ADMIN_EMAILS=${ADMIN_EMAILS:-}
       - STORAGE_BACKEND=s3
       - S3_BUCKET=binventory
       - S3_ENDPOINT_URL=http://minio:9000

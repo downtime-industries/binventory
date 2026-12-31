@@ -7,7 +7,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
 from ..auth.password import hash_password, verify_password
-from ..models import Invitation, Membership, MembershipRole, User, Workspace
+from ..models import Invitation, Membership, MembershipRole, User, Workspace, WorkspaceClaim
 from .entitlements import EntitlementLimitError, get_effective_entitlements
 
 INVITATION_EXPIRY = timedelta(days=7)
@@ -67,6 +67,10 @@ async def _sole_unclaimed_workspace(session: AsyncSession) -> Optional[Workspace
         return None
 
     workspace = workspaces[0]
+    # Started by an agent: only its claim link may hand it over.
+    if await session.get(WorkspaceClaim, workspace.id) is not None:
+        return None
+
     member_count = (
         await session.execute(
             select(func.count()).select_from(Membership).where(Membership.workspace_id == workspace.id)

@@ -1,3 +1,4 @@
+from .agent import AgentEvent, WorkspaceClaim
 from .attachment import Attachment
 from .base import Base
 from .entitlement import Entitlements
@@ -9,6 +10,7 @@ from .tag import Tag, item_tags
 from .workspace import Invitation, Membership, MembershipRole, User, Workspace
 
 __all__ = [
+    "AgentEvent",
     "Base",
     "Item",
     "Location",
@@ -17,6 +19,7 @@ __all__ = [
     "Tag",
     "item_tags",
     "Workspace",
+    "WorkspaceClaim",
     "User",
     "Membership",
     "MembershipRole",

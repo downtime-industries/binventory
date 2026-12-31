@@ -7,15 +7,17 @@ request, workspace resolution priority, and read-only scope enforcement.
 """
 
 import json
+from datetime import datetime, timedelta
 
 import pytest
 from httpx import ASGITransport, AsyncClient
 from sqlalchemy.ext.asyncio import async_sessionmaker
 
 from app import mcp_server
-from app.models import MCPCredentialScope
+from app.models import MCPCredentialScope, WorkspaceClaim
 from app.services import entitlements as entitlements_service
 from app.services import mcp_credentials
+from app.services import workspaces as workspaces_service
 
 
 @pytest.fixture(autouse=True)
@@ -199,3 +201,107 @@ def test_require_write_access_allows_stdio_with_no_auth_context():
     subprocess) - full access, matching pre-Phase-5 behavior."""
     assert mcp_server._mcp_auth_ctx.get() is None
     mcp_server._require_write_access()  # must not raise
+
+
+# --- Connections without a token (keyless) ---
+
+
+@pytest.fixture
+def anonymous():
+    token = mcp_server._mcp_anonymous.set(True)
+    yield
+    mcp_server._mcp_anonymous.reset(token)
+
+
+async def _add_claim(session, workspace_id, expires_in=timedelta(days=7), claimed=False):
+    now = datetime.utcnow()
+    session.add(
+        WorkspaceClaim(
+            workspace_id=workspace_id,
+            nonce="n",
+            created_at=now,
+            expires_at=now + expires_in,
+            claimed_at=now if claimed else None,
+        )
+    )
+    await session.commit()
+
+
+async def _key(session, workspace_id, scope=MCPCredentialScope.read_write):
+    return (await mcp_credentials.create_credential(session, workspace_id, "k", scope))[1]
+
+
+async def test_keyless_connection_is_let_through_but_marked_anonymous(session, workspace_id, monkeypatch):
+    monkeypatch.setattr("app.core.config.KEYLESS_ENABLED", True)
+    seen = []
+
+    async def inner(scope, receive, send):
+        seen.append(mcp_server._mcp_anonymous.get())
+        await _echo_auth_ctx_app(scope, receive, send)
+
+    transport = ASGITransport(app=mcp_server.MCPTokenAuthMiddleware(inner))
+    async with AsyncClient(transport=transport, base_url="http://test") as ac:
+        assert (await ac.get("/mcp")).json() is None
+        assert (await ac.get("/mcp", headers={"Authorization": "Bearer nope"})).status_code == 401
+    assert seen == [True]
+
+
+async def test_anonymous_never_falls_back_to_the_sole_workspace(session, workspace_id, anonymous, monkeypatch):
+    monkeypatch.setenv("MCP_WORKSPACE_ID", str(workspace_id))
+    with pytest.raises(ValueError, match="create_inventory"):
+        async with mcp_server.open_inventory():
+            pass
+    with pytest.raises(ValueError, match="create_inventory"):
+        await mcp_server._resolve_workspace_id(session)
+
+
+async def test_inventory_key_opens_its_own_workspace(session, workspace_id, other_workspace_id, anonymous):
+    key = await _key(session, other_workspace_id)
+    await _add_claim(session, other_workspace_id)
+    async with mcp_server.open_inventory(key, write=True) as inv:
+        assert inv.workspace_id == other_workspace_id
+        assert "/claim/" in inv.reply({"a": 1})["message"]
+
+
+async def test_claimed_inventory_has_no_message(session, workspace_id, anonymous):
+    await _add_claim(session, workspace_id, expires_in=timedelta(days=-1), claimed=True)
+    async with mcp_server.open_inventory(await _key(session, workspace_id)) as inv:
+        assert inv.reply({"a": 1}) == {"a": 1}
+
+
+async def test_expired_inventory_is_refused_as_key_and_as_bearer(client, session, workspace_id, anonymous):
+    key = await _key(session, workspace_id)
+    await _add_claim(session, workspace_id, expires_in=timedelta(seconds=-1))
+    with pytest.raises(ValueError, match="expired"):
+        async with mcp_server.open_inventory(key):
+            pass
+    assert (await client.get("/mcp", headers={"Authorization": f"Bearer {key}"})).status_code == 401
+
+
+async def test_read_only_key_cannot_write(session, workspace_id, anonymous):
+    key = await _key(session, workspace_id, MCPCredentialScope.read_only)
+    with pytest.raises(ValueError, match="read-only"):
+        async with mcp_server.open_inventory(key, write=True):
+            pass
+
+
+async def test_bearer_token_wins_over_inventory_key(session, workspace_id, other_workspace_id):
+    key = await _key(session, other_workspace_id)
+    token = mcp_server._mcp_auth_ctx.set(
+        mcp_server._MCPAuthContext(workspace_id=workspace_id, scope=MCPCredentialScope.read_only)
+    )
+    try:
+        async with mcp_server.open_inventory(key) as inv:
+            assert inv.workspace_id == workspace_id
+        with pytest.raises(ValueError, match="read-only"):
+            async with mcp_server.open_inventory(key, write=True):
+                pass
+    finally:
+        mcp_server._mcp_auth_ctx.reset(token)
+
+
+async def test_new_user_does_not_inherit_a_sole_keyless_workspace(session, workspace_id):
+    await _add_claim(session, workspace_id)
+    user = await workspaces_service.get_or_create_user(session, "someone")
+    await workspaces_service.ensure_bootstrap_membership(session, user)
+    assert await workspaces_service.list_memberships(session, user.id) == []
