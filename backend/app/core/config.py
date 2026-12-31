@@ -84,6 +84,23 @@ SECRET_KEY = _persistent_secret_key()
 # accept anonymous writes unless its operator asks for that.
 KEYLESS_ENABLED = os.environ.get("KEYLESS_ENABLED", "").lower() in ("1", "true", "yes")
 
+
+def _int_env(name: str, default: int) -> int:
+    return int(os.environ.get(name) or default)
+
+
+# Caps on an inventory until someone claims it.
+KEYLESS_CLAIM_DAYS = _int_env("KEYLESS_CLAIM_DAYS", 7)
+KEYLESS_MAX_ITEMS = _int_env("KEYLESS_MAX_ITEMS", 200)
+KEYLESS_MAX_LOCATIONS = _int_env("KEYLESS_MAX_LOCATIONS", 100)
+KEYLESS_MAX_TAGS = _int_env("KEYLESS_MAX_TAGS", 200)
+KEYLESS_REQUESTS_PER_MINUTE = _int_env("KEYLESS_REQUESTS_PER_MINUTE", 60)
+# The address comes from a header that can be forged by anyone who reaches the
+# app without going through Cloudflare, hence the site-wide limits as well.
+KEYLESS_CREATIONS_PER_IP_PER_HOUR = _int_env("KEYLESS_CREATIONS_PER_IP_PER_HOUR", 20)
+KEYLESS_CREATIONS_PER_HOUR = _int_env("KEYLESS_CREATIONS_PER_HOUR", 100)
+KEYLESS_MAX_UNCLAIMED = _int_env("KEYLESS_MAX_UNCLAIMED", 500)
+
 # Who may open the site-wide admin page, as comma-separated account emails.
 # Empty by default, which means nobody.
 ADMIN_EMAILS = frozenset(

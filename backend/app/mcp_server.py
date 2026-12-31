@@ -59,7 +59,7 @@ from starlette.applications import Starlette
 from starlette.responses import JSONResponse
 from starlette.types import ASGIApp, Receive, Scope, Send
 
-from . import services
+from . import mcp_keyless, services
 from .core import config
 from .database.session import AsyncSessionLocal, init_db
 from .models import MCPCredentialScope, Workspace
@@ -101,6 +101,45 @@ _mcp_auth_ctx: contextvars.ContextVar[Optional[_MCPAuthContext]] = contextvars.C
 )
 
 
+# Room for a full bulk_import. The SDK reads the whole body into memory.
+MAX_BODY_BYTES = 4 * 1024 * 1024
+
+
+class BodyLimitMiddleware:
+    """Anyone may post to /mcp when keyless is on, so cap what is buffered."""
+
+    def __init__(self, app: ASGIApp):
+        self.app = app
+
+    async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
+        if scope["type"] != "http":
+            await self.app(scope, receive, send)
+            return
+
+        too_large = JSONResponse({"error": "request too large"}, status_code=413)
+        declared = dict(scope["headers"]).get(b"content-length", b"0")
+        if not declared.isdigit() or int(declared) > MAX_BODY_BYTES:
+            await too_large(scope, receive, send)
+            return
+
+        # A chunked request declares no length, so read it here and count.
+        messages, size = [], 0
+        while True:
+            message = await receive()
+            messages.append(message)
+            size += len(message.get("body", b""))
+            if size > MAX_BODY_BYTES:
+                await too_large(scope, receive, send)
+                return
+            if message["type"] != "http.request" or not message.get("more_body"):
+                break
+
+        async def replay():
+            return messages.pop(0) if messages else await receive()
+
+        await self.app(scope, replay, send)
+
+
 class MCPTokenAuthMiddleware:
     """Raw ASGI middleware (not Starlette's BaseHTTPMiddleware, which runs
     the downstream app in a separate spawned task) so the auth contextvar
@@ -124,7 +163,8 @@ class MCPTokenAuthMiddleware:
             # data still needs an inventory_key - see open_inventory.
             anonymous_token = _mcp_anonymous.set(True)
             try:
-                await self.app(scope, receive, send)
+                with mcp_keyless.calling_from(scope):
+                    await self.app(scope, receive, send)
             finally:
                 _mcp_anonymous.reset(anonymous_token)
             return
@@ -228,7 +268,11 @@ async def open_inventory(inventory_key: Optional[str] = None, write: bool = Fals
 
         workspace_id = ctx.workspace_id if ctx else await _resolve_workspace_id(session)
         claim = await keyless.get_claim(session, workspace_id)
+        keyless.count_request(claim)
         yield Inventory(session, workspace_id, keyless.handoff_message(claim))
+
+
+mcp_keyless.register(mcp, lambda: AsyncSessionLocal())
 
 
 def _item_to_dict(item) -> dict:
@@ -595,7 +639,7 @@ def main() -> None:
     # server metadata discovery, which is more than a simple revocable API
     # token needs here.
     inner_app: Starlette = mcp.sse_app() if transport == "sse" else mcp.streamable_http_app()
-    app = MCPTokenAuthMiddleware(inner_app)
+    app = BodyLimitMiddleware(MCPTokenAuthMiddleware(inner_app))
     uvicorn.run(app, host=mcp.settings.host, port=mcp.settings.port)
 
 

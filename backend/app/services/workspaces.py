@@ -74,14 +74,15 @@ async def get_membership(
 async def _sole_unclaimed_workspace(session: AsyncSession) -> Optional[Workspace]:
     """The one true "fresh self-hosted install" signal: exactly one
     workspace exists in the whole database, and nobody has joined it yet."""
-    workspaces = (await session.execute(select(Workspace))).scalars().all()
+    # Ones an agent started don't count: only a claim link may hand those over.
+    started_by_agent = select(WorkspaceClaim.workspace_id)
+    workspaces = (
+        await session.execute(select(Workspace).where(Workspace.id.not_in(started_by_agent)).limit(2))
+    ).scalars().all()
     if len(workspaces) != 1:
         return None
 
     workspace = workspaces[0]
-    # Started by an agent: only its claim link may hand it over.
-    if await session.get(WorkspaceClaim, workspace.id) is not None:
-        return None
 
     member_count = (
         await session.execute(

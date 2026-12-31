@@ -35,6 +35,15 @@ export interface InvitationPreview {
   account_exists: boolean;
 }
 
+export interface ClaimPreview {
+  status: 'valid' | 'claimed' | 'expired';
+  expires_at: string;
+  // Empty unless the status is valid.
+  inventory_name: string | null;
+  item_count: number;
+  item_names: string[];
+}
+
 export type MCPCredentialScope = 'read_only' | 'read_write';
 
 export interface MCPCredential {

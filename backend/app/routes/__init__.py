@@ -1,6 +1,7 @@
 from .admin import router as admin_router
 from .attachments import router as attachments_router
 from .auth import router as auth_password_router
+from .claims import router as claims_router
 from .internal import router as internal_router
 from .items import router as items_router
 from .locations import router as locations_router
@@ -16,6 +17,7 @@ __all__ = [
     "tags_router",
     "workspaces_router",
     "memberships_router",
+    "claims_router",
     "auth_password_router",
     "attachments_router",
     "mcp_credentials_router",

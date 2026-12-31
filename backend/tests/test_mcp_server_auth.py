@@ -305,3 +305,33 @@ async def test_new_user_does_not_inherit_a_sole_keyless_workspace(session, works
     user = await workspaces_service.get_or_create_user(session, "someone")
     await workspaces_service.ensure_bootstrap_membership(session, user)
     assert await workspaces_service.list_memberships(session, user.id) == []
+
+
+async def test_first_user_still_gets_the_default_workspace_beside_a_keyless_one(
+    session, workspace_id, other_workspace_id
+):
+    await _add_claim(session, other_workspace_id)
+    user = await workspaces_service.register_user(session, "first@example.com", "long-enough-1")
+    memberships = await workspaces_service.list_memberships(session, user.id)
+    assert [m.workspace_id for m in memberships] == [workspace_id]
+
+
+@pytest.mark.parametrize("chunked", [False, True])
+async def test_oversized_bodies_are_refused_before_reaching_the_server(monkeypatch, chunked):
+    monkeypatch.setattr(mcp_server, "MAX_BODY_BYTES", 10)
+    received = []
+
+    async def inner(scope, receive, send):
+        received.append((await receive())["body"])
+        await _echo_auth_ctx_app(scope, receive, send)
+
+    async def chunks(data):
+        for i in range(0, len(data), 4):
+            yield data[i : i + 4]
+
+    transport = ASGITransport(app=mcp_server.BodyLimitMiddleware(inner))
+    async with AsyncClient(transport=transport, base_url="http://test") as ac:
+        for data, status in ((b"x" * 11, 413), (b"x" * 10, 200)):
+            resp = await ac.post("/mcp", content=chunks(data) if chunked else data)
+            assert resp.status_code == status
+    assert len(received) == 1

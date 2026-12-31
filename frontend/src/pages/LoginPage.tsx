@@ -4,6 +4,7 @@ import { authAPI } from '../api/api';
 import { Button, TextField } from '../components/ui';
 import AuthLayout, { FormError } from '../layouts/AuthLayout';
 import { errorMessage } from '../lib/errors';
+import { pathAfterSignIn } from '../lib/pendingClaim';
 
 const LoginPage = () => {
   const location = useLocation();
@@ -22,7 +23,7 @@ const LoginPage = () => {
       // Full reload (not navigate()) so WorkspaceProvider re-mounts and
       // resolves the workspace instead of staying stuck on the "no token
       // yet" state it captured at initial page load.
-      window.location.href = '/';
+      window.location.href = pathAfterSignIn();
     }
   }, [location.search]);
 
@@ -32,7 +33,7 @@ const LoginPage = () => {
     setIsSubmitting(true);
     try {
       await authAPI.loginWithPassword(email, password);
-      window.location.href = '/';
+      window.location.href = pathAfterSignIn();
     } catch (err: any) {
       setError(errorMessage(err, "Couldn't sign you in. Please try again."));
     } finally {
