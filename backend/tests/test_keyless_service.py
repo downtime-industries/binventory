@@ -78,6 +78,7 @@ async def test_start_needs_the_setting(session, monkeypatch):
 
 
 async def test_start_limits(session, monkeypatch):
+    monkeypatch.setattr(config, "KEYLESS_CREATIONS_PER_IP_PER_HOUR", 5)
     for _ in range(5):
         await _start(session, ip="192.0.2.1")
     with pytest.raises(KeylessError, match="Try again in 60 minutes"):
