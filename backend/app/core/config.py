@@ -56,6 +56,10 @@ INTERNAL_API_TOKEN = os.environ.get("INTERNAL_API_TOKEN")
 # nav link itself is hidden unless VITE_MARKETING_URL is set at build time.
 BILLING_HANDOFF_SECRET = os.environ.get("BILLING_HANDOFF_SECRET")
 
+# Where this server reaches that same site, to cancel plans when someone
+# deletes their account. Needed wherever BILLING_HANDOFF_SECRET is set.
+BILLING_INTERNAL_URL = os.environ.get("BILLING_INTERNAL_URL", "").rstrip("/")
+
 
 def _persistent_secret_key() -> str:
     """Return SECRET_KEY from the environment, or a value persisted on disk.

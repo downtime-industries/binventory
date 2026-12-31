@@ -1,11 +1,10 @@
-from datetime import timedelta
 from typing import Optional
 
 from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from .. import services
-from ..auth.oauth import ACCESS_TOKEN_EXPIRE_MINUTES, create_access_token, get_current_user, get_current_user_optional
+from ..auth.oauth import create_session_token, get_current_user, get_current_user_optional
 from ..auth.workspace import get_current_workspace, require_owner
 from ..core.config import FRONTEND_URL
 from ..database import get_session
@@ -121,7 +120,4 @@ async def accept_invitation(
     except EntitlementLimitError as exc:
         raise HTTPException(status_code=402, detail=str(exc))
 
-    access_token = create_access_token(
-        data={"sub": user.username}, expires_delta=timedelta(minutes=ACCESS_TOKEN_EXPIRE_MINUTES)
-    )
-    return Token(access_token=access_token, token_type="bearer")
+    return Token(access_token=create_session_token(user), token_type="bearer")

@@ -17,6 +17,7 @@ from .database import AsyncSessionLocal, init_db
 from .mcp_server import BodyLimitMiddleware, MCPTokenAuthMiddleware
 from .mcp_server import mcp as mcp_server
 from .routes import (
+    account_router,
     admin_router,
     attachments_router,
     auth_password_router,
@@ -82,6 +83,7 @@ app.include_router(items_router, prefix="/api", tags=["Items"])
 app.include_router(locations_router, prefix="/api", tags=["Locations"])
 app.include_router(tags_router, prefix="/api", tags=["Tags"])
 app.include_router(workspaces_router, prefix="/api", tags=["Workspaces"])
+app.include_router(account_router, prefix="/api", tags=["Account"])
 app.include_router(memberships_router, prefix="/api", tags=["Members"])
 app.include_router(claims_router, prefix="/api", tags=["Claims"])
 app.include_router(attachments_router, prefix="/api", tags=["Attachments"])

@@ -1,26 +1,22 @@
-from datetime import timedelta
-
 from fastapi import APIRouter, Depends, HTTPException, Request
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from .. import services
 from ..auth.billing_handoff import create_billing_handoff_token
-from ..auth.oauth import ACCESS_TOKEN_EXPIRE_MINUTES, create_access_token, get_current_user
+from ..auth.oauth import create_session_token, get_current_user
 from ..auth.throttle import WINDOW_SECONDS, client_ip, login_throttle
 from ..auth.workspace import require_owner
 from ..core.config import BILLING_HANDOFF_SECRET
 from ..database import get_session
+from ..models import User
 from ..schemas import BillingTokenOut, LoginRequest, RegisterRequest, Token
 from ..services.workspaces import AuthError
 
 router = APIRouter()
 
 
-def _issue_token(username: str) -> Token:
-    access_token = create_access_token(
-        data={"sub": username}, expires_delta=timedelta(minutes=ACCESS_TOKEN_EXPIRE_MINUTES)
-    )
-    return Token(access_token=access_token, token_type="bearer")
+def _issue_token(user: User) -> Token:
+    return Token(access_token=create_session_token(user), token_type="bearer")
 
 
 @router.post("/register", response_model=Token)
@@ -32,7 +28,7 @@ async def register(
         user = await services.workspaces.register_user(session, data.email, data.password)
     except AuthError as exc:
         raise HTTPException(status_code=400, detail=str(exc))
-    return _issue_token(user.username)
+    return _issue_token(user)
 
 
 @router.post("/login", response_model=Token)
@@ -53,7 +49,7 @@ async def login(
     except AuthError as exc:
         raise HTTPException(status_code=401, detail=str(exc))
     login_throttle.succeeded(data.email, ip)
-    return _issue_token(user.username)
+    return _issue_token(user)
 
 
 @router.get("/billing-token", response_model=BillingTokenOut)

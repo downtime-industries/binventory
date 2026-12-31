@@ -22,9 +22,13 @@ class AttachmentError(ValueError):
     pass
 
 
+def _workspace_prefix(workspace_id: int) -> str:
+    return f"workspaces/{workspace_id}/"
+
+
 def _new_storage_key(workspace_id: int, content_type: str) -> str:
     ext = _EXTENSION_BY_CONTENT_TYPE.get(content_type, "")
-    return f"workspaces/{workspace_id}/attachments/{secrets.token_hex(16)}{ext}"
+    return f"{_workspace_prefix(workspace_id)}attachments/{secrets.token_hex(16)}{ext}"
 
 
 async def _total_storage_bytes(session: AsyncSession, workspace_id: int) -> int:
@@ -139,10 +143,25 @@ async def delete_attachment(session: AsyncSession, workspace_id: int, attachment
     if attachment is None:
         return False
 
-    backend = get_storage_backend()
-    await backend.delete(attachment.storage_key)
-    await backend.delete(attachment.thumbnail_storage_key)
+    await delete_files([attachment])
 
     await session.delete(attachment)
     await session.commit()
     return True
+
+
+async def delete_files(attachments: list[Attachment]) -> None:
+    """Deleting an item or location takes its attachment rows with it, but
+    not the photos themselves, so its caller has to do this first."""
+    if not attachments:
+        return
+    backend = get_storage_backend()
+    for attachment in attachments:
+        await backend.delete(attachment.storage_key)
+        await backend.delete(attachment.thumbnail_storage_key)
+
+
+async def delete_workspace_files(workspace_id: int) -> None:
+    """Everything stored for the workspace, including files whose attachment
+    row is already gone."""
+    await get_storage_backend().delete_prefix(_workspace_prefix(workspace_id))

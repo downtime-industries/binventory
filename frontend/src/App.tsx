@@ -1,5 +1,5 @@
 import { lazy, Suspense } from 'react'
-import { Routes, Route, Navigate } from 'react-router-dom'
+import { Routes, Route, Navigate, Link, useLocation } from 'react-router-dom'
 import MainLayout from './layouts/MainLayout'
 import { useWorkspace } from './context/WorkspaceContext'
 import { useMe } from './hooks/useMe'
@@ -18,6 +18,7 @@ import RegisterPage from './pages/RegisterPage'
 import InviteAcceptPage from './pages/InviteAcceptPage'
 import ClaimPage from './pages/ClaimPage'
 import ConnectPage from './pages/ConnectPage'
+import AccountPage from './pages/AccountPage'
 import BillingPage from './pages/BillingPage'
 import MembersPage from './pages/MembersPage'
 import MCPCredentialsPage from './pages/MCPCredentialsPage'
@@ -40,6 +41,7 @@ const AdminRoute = () => {
 const ProtectedRoute = ({ children }: { children: JSX.Element }) => {
   const token = localStorage.getItem('token');
   const { workspaceId, isLoading, error } = useWorkspace();
+  const { pathname } = useLocation();
 
   if (!token) {
     // Redirect to login if not authenticated
@@ -51,6 +53,14 @@ const ProtectedRoute = ({ children }: { children: JSX.Element }) => {
   }
 
   if (error || !workspaceId) {
+    // Someone with no workspace left can still delete their account.
+    if (pathname === '/account') {
+      return (
+        <main className="mx-auto w-full max-w-3xl px-4 py-8">
+          <AccountPage />
+        </main>
+      );
+    }
     return (
       <div className="flex h-screen items-center justify-center text-center px-4">
         <div>
@@ -60,6 +70,9 @@ const ProtectedRoute = ({ children }: { children: JSX.Element }) => {
           <p className="mt-2 text-sm text-muted">
             Try refreshing, or contact support if this keeps happening.
           </p>
+          <Link to="/account" className="link mt-6 inline-block text-sm">
+            your account
+          </Link>
         </div>
       </div>
     );
@@ -94,6 +107,7 @@ function App() {
         <Route path="checked-out" element={<CheckedOutPage />} />
         <Route path="members" element={<MembersPage />} />
         <Route path="mcp-access" element={<MCPCredentialsPage />} />
+        <Route path="account" element={<AccountPage />} />
         <Route path="admin" element={<AdminRoute />} />
         <Route path="*" element={<NotFoundPage />} />
       </Route>

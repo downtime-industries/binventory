@@ -1,5 +1,6 @@
 import axios from 'axios';
 import type {
+  AccountDeletionPreview,
   AdminOverview,
   AdminUser,
   AdminWorkspace,
@@ -123,6 +124,17 @@ export const authAPI = {
   getMe: async (): Promise<Me> => {
     const response = await api.get('/me');
     return response.data;
+  },
+
+  previewDeletion: async (): Promise<AccountDeletionPreview> => {
+    const response = await api.get('/me/deletion');
+    return response.data;
+  },
+
+  deleteAccount: async (confirmation: { password: string } | { username: string }): Promise<void> => {
+    await api.post('/me/delete', confirmation);
+    localStorage.removeItem('token');
+    localStorage.removeItem('workspaceId');
   },
 
   getBillingToken: async (): Promise<string> => {

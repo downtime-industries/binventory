@@ -16,7 +16,7 @@ from app.auth import oauth_clients
 from app.auth.oauth import create_access_token
 from app.database import get_session
 from app.main import app
-from app.models import ConnectedApp, ConnectedAppToken, Membership, MembershipRole
+from app.models import ConnectedApp, ConnectedAppToken, Membership, MembershipRole, User
 from app.routes.oauth_server import ISSUER, RESOURCE
 from app.services import connected_apps, entitlements, workspaces
 from tests.test_mcp_http import _call, connect  # noqa: F401 - a fixture
@@ -256,6 +256,9 @@ async def test_only_a_signed_in_member_can_approve(client, session, ana, workspa
     body = {"request": request, "workspace_id": workspace_id}
     assert (await client.post("/api/connect", json=body)).status_code == 401
     assert (await _approve(client, other_workspace_id)).status_code == 404
+    assert (await _approve(client, workspace_id, username="stranger@example.com")).status_code == 401
+    session.add(User(username="stranger@example.com"))
+    await session.commit()
     assert (await _approve(client, workspace_id, username="stranger@example.com")).status_code == 404
     assert await session.scalar(select(func.count()).select_from(ConnectedApp)) == 0
 

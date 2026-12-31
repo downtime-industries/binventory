@@ -6,7 +6,7 @@ from app.auth.oauth import create_access_token
 from app.core import config
 from app.database import get_session
 from app.main import app
-from app.models import Membership
+from app.models import Membership, User
 from app.schemas import ItemCreate
 from app.services import items, keyless
 
@@ -19,6 +19,8 @@ async def client(session, monkeypatch):
     monkeypatch.setattr(config, "KEYLESS_ENABLED", True)
     monkeypatch.setattr(keyless, "_creations", keyless.RateLimiter(3600))
     app.dependency_overrides[get_session] = override_get_session
+    session.add_all([User(username="a"), User(username="b")])
+    await session.commit()
     async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as ac:
         yield ac
     app.dependency_overrides.clear()
