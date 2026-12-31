@@ -196,6 +196,11 @@ A database-only backup will restore items whose photos resolve to nothing.
 - `GET /api/me/deletion`: What deleting the account would take with it - `{deleted, left, blocked}`
 - `POST /api/me/delete`: Delete the account for good - `{"password": "..."}`, or `{"username": "..."}` for an account without a password. Workspaces nobody else is in go with it. 409 if you're the only owner of a shared one
 
+### Labels
+- `GET /api/labels`: The sticker sheets on offer, and the address the codes lead to (from `FRONTEND_URL`)
+- `POST /api/labels`: QR labels as a PDF - `{"location_ids": [1, 2], "sheet": "avery-5163", "skip": 0, "outlines": false}`
+- `GET /api/labels/{location_id}`: What a scanned label opens, in any of the caller's workspaces - `{id, type, workspace_id}`
+
 ### Workspaces and members
 Every request to items/locations/tags is scoped to a workspace, resolved
 from the caller's membership (send `X-Workspace-Id` if you belong to more

@@ -1,6 +1,6 @@
 import StorageBoard, { boardKeys } from '../components/locations/StorageBoard';
 import { DotScale, itemsPerDot } from '../components/locations/StorageKey';
-import { Card, CardHeader, EmptyState, ErrorState, PageHeader, Readouts, SkeletonRows } from '../components/ui';
+import { ButtonLink, Card, CardHeader, EmptyState, ErrorState, PageHeader, Readouts, SkeletonRows } from '../components/ui';
 import { useLocations } from '../hooks/useLocations';
 import { formatNumber } from '../lib/format';
 import type { LocationType } from '../types';
@@ -11,7 +11,10 @@ const PlacesPage = () => {
 
   return (
     <>
-      <PageHeader title="places" />
+      <PageHeader
+        title="places"
+        action={!!data?.length && <ButtonLink to="/labels">print QR labels</ButtonLink>}
+      />
       <Readouts
         tone="blue"
         readouts={[

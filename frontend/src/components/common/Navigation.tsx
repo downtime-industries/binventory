@@ -38,7 +38,7 @@ interface Destination {
 const INVENTORY: Destination[] = [
   { to: '/', label: 'dashboard', icon: DisplayPictogram },
   { to: '/items', label: 'items', icon: ThingPictogram },
-  { to: '/locations', label: 'places', icon: ShelfPictogram, also: /^\/(areas|containers|bins)\// },
+  { to: '/locations', label: 'places', icon: ShelfPictogram, also: /^\/((areas|containers|bins)\/|labels$)/ },
   { to: '/checked-out', label: 'checked out', icon: OutPictogram },
   { to: '/tags', label: 'tags', icon: TagPictogram },
   { to: '/report', label: 'insurance report', icon: ReportPictogram },

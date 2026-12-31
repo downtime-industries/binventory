@@ -33,6 +33,9 @@ import type {
   TagDetail,
   TagWithCount,
   TwoFactorSetup,
+  LabelOptions,
+  LabelSettings,
+  LabelTarget,
   ReportOptions,
   ReportSummary,
 } from '../types';
@@ -255,23 +258,39 @@ export const autofillAPI = {
 };
 
 // Insurance report API
+const postForPdf = async (path: string, options: object): Promise<Blob> => {
+  try {
+    const response = await api.post(path, options, { responseType: 'blob' });
+    return response.data;
+  } catch (err: any) {
+    // The reason for a failure arrives as a blob too.
+    if (err?.response?.data instanceof Blob) {
+      err.response.data = await err.response.data.text().then(JSON.parse).catch(() => null);
+    }
+    throw err;
+  }
+};
+
 export const reportAPI = {
   getSummary: async (): Promise<ReportSummary> => {
     const response = await api.get('/report');
     return response.data;
   },
 
-  create: async (options: ReportOptions): Promise<Blob> => {
-    try {
-      const response = await api.post('/report', options, { responseType: 'blob' });
-      return response.data;
-    } catch (err: any) {
-      // The reason for a failure arrives as a blob too.
-      if (err?.response?.data instanceof Blob) {
-        err.response.data = await err.response.data.text().then(JSON.parse).catch(() => null);
-      }
-      throw err;
-    }
+  create: (options: ReportOptions) => postForPdf('/report', options),
+};
+
+export const labelsAPI = {
+  getSettings: async (): Promise<LabelSettings> => {
+    const response = await api.get('/labels');
+    return response.data;
+  },
+
+  create: (options: LabelOptions) => postForPdf('/labels', options),
+
+  open: async (locationId: number): Promise<LabelTarget> => {
+    const response = await api.get(`/labels/${locationId}`);
+    return response.data;
   },
 };
 

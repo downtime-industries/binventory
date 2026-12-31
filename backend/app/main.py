@@ -22,6 +22,7 @@ from .routes import (
     attachments_router,
     auth_password_router,
     autofill_router,
+    labels_router,
     report_router,
     claims_router,
     connected_apps_router,
@@ -93,6 +94,7 @@ app.include_router(claims_router, prefix="/api", tags=["Claims"])
 app.include_router(attachments_router, prefix="/api", tags=["Attachments"])
 app.include_router(autofill_router, prefix="/api", tags=["Autofill"])
 app.include_router(report_router, prefix="/api", tags=["Report"])
+app.include_router(labels_router, prefix="/api", tags=["Labels"])
 app.include_router(mcp_credentials_router, prefix="/api", tags=["MCP Credentials"])
 app.include_router(connected_apps_router, prefix="/api", tags=["Connected Apps"])
 app.include_router(admin_router, prefix="/api", tags=["Admin"])
