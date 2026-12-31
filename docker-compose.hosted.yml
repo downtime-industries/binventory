@@ -28,6 +28,11 @@ services:
     build:
       args:
         VITE_MARKETING_URL: ${VITE_MARKETING_URL:?}
+    # Only this machine can reach the app directly; everyone else comes in
+    # through the tunnel. That also keeps CF-Connecting-IP, which the sign-in
+    # limits rely on, from being forged. !override needs Compose 2.24.4+.
+    ports: !override
+      - "127.0.0.1:8000:8000"
     environment:
       - DATABASE_URL=postgresql+asyncpg://binventory:${POSTGRES_PASSWORD:?}@postgres:5432/binventory
       # The base compose file hardcodes http://localhost:8000, which is
