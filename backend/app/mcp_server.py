@@ -59,7 +59,7 @@ from starlette.applications import Starlette
 from starlette.responses import JSONResponse
 from starlette.types import ASGIApp, Receive, Scope, Send
 
-from . import services
+from . import mcp_keyless, services
 from .core import config
 from .database.session import AsyncSessionLocal, init_db
 from .models import MCPCredentialScope, Workspace
@@ -124,7 +124,8 @@ class MCPTokenAuthMiddleware:
             # data still needs an inventory_key - see open_inventory.
             anonymous_token = _mcp_anonymous.set(True)
             try:
-                await self.app(scope, receive, send)
+                with mcp_keyless.calling_from(scope):
+                    await self.app(scope, receive, send)
             finally:
                 _mcp_anonymous.reset(anonymous_token)
             return
@@ -229,6 +230,9 @@ async def open_inventory(inventory_key: Optional[str] = None, write: bool = Fals
         workspace_id = ctx.workspace_id if ctx else await _resolve_workspace_id(session)
         claim = await keyless.get_claim(session, workspace_id)
         yield Inventory(session, workspace_id, keyless.handoff_message(claim))
+
+
+mcp_keyless.register(mcp, lambda: AsyncSessionLocal())
 
 
 def _item_to_dict(item) -> dict:

@@ -2,6 +2,7 @@ import axios from 'axios';
 import type {
   Attachment,
   AutocompleteResult,
+  ClaimPreview,
   InvitationPreview,
   InviteOut,
   InventoryStats,
@@ -279,6 +280,19 @@ export const invitationsAPI = {
   accept: async (token: string, password?: string): Promise<void> => {
     const response = await api.post<TokenResponse>(`/invitations/${token}/accept`, { password });
     storeToken(response.data.access_token);
+  },
+};
+
+// Claims API - keeping an inventory an agent started without an account
+export const claimsAPI = {
+  preview: async (token: string): Promise<ClaimPreview> => {
+    const response = await api.get(`/claims/${encodeURIComponent(token)}`);
+    return response.data;
+  },
+
+  claim: async (token: string, keepAgentAccess: boolean): Promise<{ workspace_id: number }> => {
+    const response = await api.post(`/claims/${encodeURIComponent(token)}`, { keep_agent_access: keepAgentAccess });
+    return response.data;
   },
 };
 

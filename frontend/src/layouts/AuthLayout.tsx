@@ -24,7 +24,7 @@ const DOT: Record<string, string> = { '.': 'fill-ink/10', g: 'fill-green', b: 'f
 
 const AuthLayout = ({ title, description, children }: { title: string; description?: ReactNode; children: ReactNode }) => (
   <div className="grid min-h-screen lg:grid-cols-2">
-    <div className="flex flex-col px-5 py-6 sm:px-10">
+    <div className="flex min-w-0 flex-col px-5 py-6 sm:px-10">
       <Logo />
       <main className="mx-auto flex w-full max-w-sm flex-1 flex-col justify-center py-12">
         <h1 className="text-page font-light">{title}</h1>

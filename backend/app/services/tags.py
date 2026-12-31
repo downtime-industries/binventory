@@ -6,6 +6,7 @@ from sqlalchemy.orm import selectinload
 
 from ..models import Item, Location, Tag, item_tags
 from ..schemas import LocationSummary, TagDetail, TagWithCount
+from . import keyless
 
 
 async def get_or_create_tag(session: AsyncSession, workspace_id: int, name: str) -> Tag:
@@ -15,6 +16,7 @@ async def get_or_create_tag(session: AsyncSession, workspace_id: int, name: str)
     if existing:
         return existing
 
+    await keyless.check_capacity(session, workspace_id, new_tags=1, texts={"tag name": name})
     tag = Tag(workspace_id=workspace_id, name=name)
     session.add(tag)
     await session.flush()

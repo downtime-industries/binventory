@@ -8,6 +8,7 @@ from sqlalchemy.orm import selectinload
 
 from ..models import Item, Location, LocationType, Tag, item_tags
 from ..schemas import InventoryStats, ItemCreate, ItemOut, ItemSort, ItemUpdate, TagRef
+from . import keyless
 from .attachments import list_attachments_for_item, to_attachment_out
 from .locations import (
     get_breadcrumb,
@@ -216,9 +217,14 @@ async def get_item(session: AsyncSession, workspace_id: int, item_id: int) -> Op
     return await to_item_out(session, item)
 
 
+def _texts(data: ItemCreate | ItemUpdate) -> dict:
+    return {"name": data.name, "description": data.description, "url": data.url, "tags": data.tags}
+
+
 async def create_item(
     session: AsyncSession, workspace_id: int, data: ItemCreate, user_id: Optional[int] = None
 ) -> ItemOut:
+    await keyless.check_capacity(session, workspace_id, new_items=1, texts=_texts(data))
     location = await resolve_location_chain(session, workspace_id, data.area, data.container, data.bin)
 
     tags = []
@@ -265,6 +271,7 @@ async def update_item(
     item = await _fetch_item(session, workspace_id, item_id)
     if item is None:
         return None
+    await keyless.check_capacity(session, workspace_id, texts=_texts(data))
 
     if data.name is not None:
         item.name = data.name

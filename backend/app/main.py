@@ -11,13 +11,15 @@ from mcp.server.transport_security import TransportSecuritySettings
 from starlette.middleware.sessions import SessionMiddleware
 
 from .auth.oauth import router as auth_router
+from .core import config
 from .core.config import FRONTEND_URL, SECRET_KEY
-from .database import init_db
+from .database import AsyncSessionLocal, init_db
 from .mcp_server import MCPTokenAuthMiddleware
 from .mcp_server import mcp as mcp_server
 from .routes import (
     attachments_router,
     auth_password_router,
+    claims_router,
     internal_router,
     items_router,
     locations_router,
@@ -26,6 +28,7 @@ from .routes import (
     tags_router,
     workspaces_router,
 )
+from .services import keyless
 
 # Mounted below at /mcp so the MCP HTTP transport rides the same process,
 # port, and Cloudflare Tunnel route as the REST API - no separate
@@ -54,6 +57,8 @@ async def lifespan(app: FastAPI):
     async with AsyncExitStack() as stack:
         await stack.enter_async_context(mcp_server.session_manager.run())
         await init_db()
+        if config.KEYLESS_ENABLED:
+            await stack.enter_async_context(keyless.expiry_task(AsyncSessionLocal))
         yield
 
 
@@ -75,6 +80,7 @@ app.include_router(locations_router, prefix="/api", tags=["Locations"])
 app.include_router(tags_router, prefix="/api", tags=["Tags"])
 app.include_router(workspaces_router, prefix="/api", tags=["Workspaces"])
 app.include_router(memberships_router, prefix="/api", tags=["Members"])
+app.include_router(claims_router, prefix="/api", tags=["Claims"])
 app.include_router(attachments_router, prefix="/api", tags=["Attachments"])
 app.include_router(mcp_credentials_router, prefix="/api", tags=["MCP Credentials"])
 app.include_router(internal_router, prefix="/api", tags=["Internal"])

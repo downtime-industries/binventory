@@ -7,6 +7,7 @@ from sqlalchemy.orm import selectinload
 
 from ..models import ALLOWED_PARENT_TYPES, Item, Location, LocationType, RecentItemLocation
 from ..schemas import LocationBreadcrumb, LocationDetail, LocationRef, LocationSummary
+from . import keyless
 from .attachments import list_attachments_for_location, to_attachment_out
 
 CHILD_PREVIEW_LIMIT = 6
@@ -84,6 +85,7 @@ async def get_or_create_location(
     if existing:
         return existing
 
+    await keyless.check_capacity(session, workspace_id, new_locations=1, texts={"location name": name})
     location = Location(workspace_id=workspace_id, name=name, type=type, parent_id=parent_id)
     session.add(location)
     await session.flush()
@@ -340,6 +342,7 @@ async def update_location(
         return None
 
     if name is not None:
+        await keyless.check_capacity(session, workspace_id, texts={"location name": name})
         location.name = name.strip()
 
     if parent_id is not ...:
