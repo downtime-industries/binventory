@@ -289,6 +289,31 @@ export interface ConnectedApp {
   last_used_at: string | null;
 }
 
+export interface LabelSheet {
+  id: string;
+  name: string;
+  per_sheet: number;
+}
+
+export interface LabelSettings {
+  address: string;
+  opens_on_phones: boolean;
+  sheets: LabelSheet[];
+}
+
+export interface LabelOptions {
+  location_ids: number[];
+  sheet: string;
+  skip: number;
+  outlines: boolean;
+}
+
+export interface LabelTarget {
+  id: number;
+  type: LocationType;
+  workspace_id: number;
+}
+
 export interface ReportSummary {
   item_count: number;
   total_cost: number;

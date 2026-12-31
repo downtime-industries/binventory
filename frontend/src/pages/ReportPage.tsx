@@ -5,6 +5,7 @@ import { reportAPI } from '../api/api';
 import { Button, ButtonLink, Card, CardHeader, EmptyState, ErrorState, Field, PageHeader, Readouts, SkeletonRows, TextField } from '../components/ui';
 import { useLocations } from '../hooks/useLocations';
 import { FormError } from '../layouts/AuthLayout';
+import { downloadFile } from '../lib/download';
 import { errorMessage } from '../lib/errors';
 import { formatNumber, formatWholeMoney } from '../lib/format';
 import { useOverlayLinks } from '../lib/links';
@@ -14,16 +15,6 @@ import type { ReportOptions, ReportSummary } from '../types';
 const localDay = () => {
   const now = new Date();
   return [now.getFullYear(), now.getMonth() + 1, now.getDate()].map((n) => String(n).padStart(2, '0')).join('-');
-};
-
-const save = (pdf: Blob, name: string) => {
-  const url = URL.createObjectURL(pdf);
-  const link = document.createElement('a');
-  link.href = url;
-  link.download = name;
-  link.click();
-  // Some browsers read the file after the click returns.
-  setTimeout(() => URL.revokeObjectURL(url), 60_000);
 };
 
 const ReportForm = ({ summary }: { summary: ReportSummary }) => {
@@ -50,7 +41,7 @@ const ReportForm = ({ summary }: { summary: ReportSummary }) => {
         photos,
         today,
       },
-      { onSuccess: (pdf) => save(pdf, `home-inventory-${today}.pdf`) }
+      { onSuccess: (pdf) => downloadFile(pdf, `home-inventory-${today}.pdf`) }
     );
   };
 

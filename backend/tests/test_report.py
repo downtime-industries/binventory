@@ -16,6 +16,7 @@ from app.database import get_session
 from app.main import app
 from app.schemas import ItemCreate, ReportRequest
 from app.services import attachments, entitlements, items, locations, report, report_pdf
+from app.services.pdf import FALLBACK_FONTS
 from app.services.report_pdf import Report, ReportItem
 from tests.image_helpers import make_jpeg
 
@@ -192,7 +193,7 @@ def test_awkward_items_still_print():
 
 
 @pytest.mark.skipif(
-    not shutil.which("pdftotext") or not report_pdf.FALLBACK_FONTS["droid"].exists(),
+    not shutil.which("pdftotext") or not FALLBACK_FONTS["droid"].exists(),
     reason="needs pdftotext and the fallback fonts",
 )
 def test_text_after_other_alphabets_is_readable():

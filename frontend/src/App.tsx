@@ -13,6 +13,8 @@ import TagsPage from './pages/TagsPage'
 import TagPage from './pages/TagPage'
 import CheckedOutPage from './pages/CheckedOutPage'
 import ReportPage from './pages/ReportPage'
+import LabelsPage from './pages/LabelsPage'
+import ScanPage from './pages/ScanPage'
 import NotFoundPage from './pages/NotFoundPage'
 import LoginPage from './pages/LoginPage'
 import RegisterPage from './pages/RegisterPage'
@@ -89,6 +91,7 @@ function App() {
       <Route path="/register" element={<RegisterPage />} />
       <Route path="/invite/:token" element={<InviteAcceptPage />} />
       <Route path="/claim/:token" element={<ClaimPage />} />
+      <Route path="/p/:id" element={<ScanPage />} />
       <Route path="/connect" element={<ConnectPage />} />
       <Route path="/billing" element={<BillingPage />} />
 
@@ -106,6 +109,7 @@ function App() {
         <Route path="containers/:id" element={<LocationPage />} />
         <Route path="bins/:id" element={<LocationPage />} />
         <Route path="checked-out" element={<CheckedOutPage />} />
+        <Route path="labels" element={<LabelsPage />} />
         <Route path="report" element={<ReportPage />} />
         <Route path="members" element={<MembersPage />} />
         <Route path="mcp-access" element={<MCPCredentialsPage />} />

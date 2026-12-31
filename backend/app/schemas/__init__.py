@@ -3,6 +3,7 @@ from .admin import AdminOverview, AdminUserList, AdminWorkspaceList, MeOut
 from .attachment import AttachmentOut
 from .auth import BillingTokenOut, LoginRequest, RegisterRequest, Token
 from .autofill import AutofillPhoto, AutofillRequest, AutofillResult, AutofillStatus
+from .label import LabelRequest, LabelSettings, LabelSheet, LabelTarget
 from .report import ReportRequest, ReportSummary
 from .claim import ClaimOut, ClaimPreview, ClaimRequest
 from .connected_app import ConnectApproval, ConnectedAppOut, ConnectReply, ConnectRequestOut
@@ -65,6 +66,10 @@ __all__ = [
     "AutofillStatus",
     "ReportRequest",
     "ReportSummary",
+    "LabelRequest",
+    "LabelSettings",
+    "LabelSheet",
+    "LabelTarget",
     "Token",
     "RegisterRequest",
     "LoginRequest",

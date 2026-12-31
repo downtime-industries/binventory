@@ -46,7 +46,14 @@ const LocationPage = () => {
             .filter((ref) => ref.id !== locationId)
             .map((ref) => ({ label: ref.name, to: locationPath(ref) })),
         ]}
-        action={data && addHere('outline')}
+        action={
+          data && (
+            <div className="flex flex-wrap gap-3">
+              <ButtonLink to={`/labels?for=${data.id}`}>{data.children_total ? 'print QR labels' : 'print QR label'}</ButtonLink>
+              {addHere('outline')}
+            </div>
+          )
+        }
       />
 
       <Readouts

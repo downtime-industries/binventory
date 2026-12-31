@@ -4,22 +4,11 @@ import io
 import itertools
 from dataclasses import dataclass, field
 from datetime import date
-from functools import lru_cache
-from pathlib import Path
 from typing import Optional
 
-from fontTools.ttLib import TTFont
-from fpdf import FPDF
-from fpdf.enums import XPos, YPos
 from PIL import Image, ImageOps
 
-FONT_DIR = Path(__file__).resolve().parent.parent / "fonts"
-# For letters our own font doesn't have. Installed by the Dockerfile; without
-# them those letters print as a box.
-FALLBACK_FONTS = {
-    "dejavu": Path("/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf"),  # Greek, Cyrillic, symbols
-    "droid": Path("/usr/share/fonts/truetype/droid/DroidSansFallbackFull.ttf"),  # Chinese, Japanese, Korean
-}
+from .pdf import INK, MUTED, Pdf, clean
 
 # US Letter, in millimetres.
 MARGIN = 16.0
@@ -28,8 +17,6 @@ SMALL_PHOTO = 20.0
 GAP = 5.0
 COST_WIDTH = 42.0
 
-INK = (0, 0, 0)
-MUTED = (95, 95, 95)
 LINE = (205, 205, 205)
 
 MAX_DESCRIPTION = 600
@@ -80,37 +67,11 @@ def _plural(count: int, noun: str) -> str:
     return f"{count:,} {noun}{'' if count == 1 else 's'}"
 
 
-def _clean(value: Optional[str]) -> str:
-    """One line, without characters that can't be printed."""
-    return "".join(c if c.isprintable() else " " for c in " ".join((value or "").split())).strip()
-
-
-@lru_cache(maxsize=None)
-def _letters(path: Path) -> frozenset[int]:
-    with TTFont(path, lazy=True) as font:
-        return frozenset(font.getBestCmap())
-
-
-class _Pdf(FPDF):
+class _Pdf(Pdf):
     def __init__(self, day: date, text: str):
-        super().__init__(format="letter")
+        super().__init__("letter", text)
         self.day = day
         self.set_margins(MARGIN, MARGIN)
-        self.c_margin = 0  # text lines up with rules and photos
-        self.set_auto_page_break(False)
-        regular = FONT_DIR / "HankenGrotesk-Regular.ttf"
-        self.add_font("hanken", "", regular)
-        self.add_font("hanken", "B", FONT_DIR / "HankenGrotesk-SemiBold.ttf")
-        # They're large, so only when something needs them.
-        missing = set(map(ord, text)) - _letters(regular)
-        fallbacks = []
-        for name, path in FALLBACK_FONTS.items():
-            if path.exists() and missing & _letters(path):
-                self.add_font(name, "", path)
-                fallbacks.append(name)
-                missing -= _letters(path)
-        if fallbacks:
-            self.set_fallback_fonts(fallbacks, exact_match=False)
 
     @property
     def bottom(self) -> float:
@@ -120,25 +81,6 @@ class _Pdf(FPDF):
         self.set_y(-MARGIN)
         self.style(8, MUTED)
         self.cell(self.epw, 4, f"Home inventory, {_day(self.day)}. Page {self.page_no()} of {{nb}}.")
-
-    def style(self, size: float, color=INK, bold: bool = False) -> None:
-        self.set_font("hanken", "B" if bold else "", size)
-        self.set_text_color(*color)
-
-    def _render_styled_text_line(self, *args, **kwargs):
-        # fpdf2 doesn't switch back after a line that ends in a fallback font,
-        # which garbles the next one. This makes every line set its own font.
-        self.current_font_is_set_on_page = False
-        return super()._render_styled_text_line(*args, **kwargs)
-
-    def write_block(self, x: float, y: float, width: float, text: str, height: float, align: str = "L") -> float:
-        """Wraps `text` into a column and returns where it ended."""
-        self.set_xy(x, y)
-        self.multi_cell(width, height, text, align=align, new_x=XPos.LMARGIN, new_y=YPos.NEXT)
-        return self.get_y()
-
-    def block_height(self, width: float, text: str, height: float) -> float:
-        return self.multi_cell(width, height, text, dry_run=True, output="HEIGHT")
 
     def rule(self, y: float, color=LINE) -> None:
         self.set_draw_color(*color)
@@ -170,9 +112,9 @@ def _place_photo(pdf: _Pdf, photo: tuple[bytes, int, int], x: float, y: float, b
 
 def _details(item: ReportItem) -> list[tuple[str, str]]:
     pairs = [
-        ("Brand", _clean(item.brand)),
-        ("Model", _clean(item.model)),
-        ("Serial number", _clean(item.serial_number)),
+        ("Brand", clean(item.brand)),
+        ("Model", clean(item.model)),
+        ("Serial number", clean(item.serial_number)),
         ("Bought", _day(item.purchase_date) if item.purchase_date else ""),
         ("Warranty ends", _day(item.warranty_until) if item.warranty_until else ""),
     ]
@@ -196,14 +138,14 @@ def _item(pdf: _Pdf, item: ReportItem, photos: list[tuple[bytes, int, int]], dra
 
     pdf.style(10.5, bold=True)
     cost = _money(item.total) if item.cost > 0 else "No cost"
-    name_end = block(left, y, width - COST_WIDTH - GAP, _clean(item.name) or "Unnamed", 5)
+    name_end = block(left, y, width - COST_WIDTH - GAP, clean(item.name) or "Unnamed", 5)
     cost_end = block(pdf.w - MARGIN - COST_WIDTH, y, COST_WIDTH, cost, 5, "R")
     pdf.style(8.5, MUTED)
     if item.quantity != 1:
         each = f"{item.quantity:,} at {_money(item.cost)} each" if item.cost > 0 else f"Quantity {item.quantity:,}"
         cost_end = block(pdf.w - MARGIN - COST_WIDTH, cost_end, COST_WIDTH, each, 4.2, "R")
     y = name_end
-    if place := _clean(item.place):
+    if place := clean(item.place):
         y = block(left, y, width - COST_WIDTH - GAP, place, 4.2)
     y = max(y, cost_end)
 
@@ -221,7 +163,7 @@ def _item(pdf: _Pdf, item: ReportItem, photos: list[tuple[bytes, int, int]], dra
             ends.append(block(x + 24, y, column - 24, value, 4.4))
         y = max(ends)
 
-    description = _clean(item.description)
+    description = clean(item.description)
     if description:
         if len(description) > MAX_DESCRIPTION:
             description = description[:MAX_DESCRIPTION].rsplit(" ", 1)[0] + "…"
@@ -246,11 +188,11 @@ def _summary_page(pdf: _Pdf, report: Report, sections: list[tuple[str, list[Repo
     y = pdf.write_block(MARGIN, MARGIN, pdf.epw, "Home inventory", 11) + 5
 
     facts = [
-        ("Prepared for", _clean(report.prepared_for)),
-        ("Address", _clean(report.address)),
-        ("Policy number", _clean(report.policy_number)),
+        ("Prepared for", clean(report.prepared_for)),
+        ("Address", clean(report.address)),
+        ("Policy number", clean(report.policy_number)),
         ("Date", _day(report.day)),
-        ("Covers", _clean(report.scope)),
+        ("Covers", clean(report.scope)),
         ("Leaves out", f"Items that cost less than {_money(report.min_cost)} each" if report.min_cost else ""),
     ]
     for label, value in facts:
@@ -289,14 +231,14 @@ def _summary_page(pdf: _Pdf, report: Report, sections: list[tuple[str, list[Repo
     y = header(y)
     for name, members in sections:
         pdf.style(10)
-        height = pdf.block_height(pdf.epw - 85, _clean(name), 5.5)
+        height = pdf.block_height(pdf.epw - 85, clean(name), 5.5)
         if y + height > pdf.bottom:
             pdf.add_page()
             y = header(MARGIN)
             pdf.style(10)
         pdf.write_block(pdf.w - MARGIN - 80, y, 30, f"{len(members):,}", 5.5, "R")
         pdf.write_block(pdf.w - MARGIN - 50, y, 50, _money(sum(item.total for item in members)), 5.5, "R")
-        y = pdf.write_block(MARGIN, y, pdf.epw - 85, _clean(name), 5.5) + 1
+        y = pdf.write_block(MARGIN, y, pdf.epw - 85, clean(name), 5.5) + 1
 
     notes = ["Costs are what the owner entered, not an appraisal or today's price to replace them."]
     without_cost = sum(item.cost <= 0 for item in items)
@@ -325,7 +267,7 @@ def render(report: Report, photo_files: dict[str, bytes]) -> bytes:
 
     # What decides which fonts are needed.
     text = "".join(
-        _clean(value)
+        clean(value)
         for value in itertools.chain(
             (report.prepared_for, report.address, report.policy_number, report.scope),
             *((i.name, i.place, i.section, i.brand, i.model, i.serial_number, i.description) for i in report.items),
@@ -333,7 +275,6 @@ def render(report: Report, photo_files: dict[str, bytes]) -> bytes:
     )
     pdf = _Pdf(report.day, text)
     pdf.set_title("Home inventory")
-    pdf.set_creator("Binventory")
     _summary_page(pdf, report, sections)
 
     pdf.add_page()
@@ -343,14 +284,14 @@ def render(report: Report, photo_files: dict[str, bytes]) -> bytes:
             photos = [photo for key in item.photo_keys if key in photo_files and (photo := _to_jpeg(photo_files[key]))]
             height = _item(pdf, item, photos, draw=False, top=0)
             pdf.style(14, bold=True)
-            heading = pdf.block_height(pdf.epw - COST_WIDTH - GAP, _clean(name), 7) + 9 if i == 0 else 0
+            heading = pdf.block_height(pdf.epw - COST_WIDTH - GAP, clean(name), 7) + 9 if i == 0 else 0
             if y > MARGIN and y + heading + height > pdf.bottom:
                 pdf.add_page()
                 y = MARGIN
             if i == 0:
                 y += 5 if y > MARGIN else 0
                 pdf.style(14, bold=True)
-                end = pdf.write_block(MARGIN, y, pdf.epw - COST_WIDTH - GAP, _clean(name), 7)
+                end = pdf.write_block(MARGIN, y, pdf.epw - COST_WIDTH - GAP, clean(name), 7)
                 pdf.style(10, MUTED)
                 pdf.write_block(pdf.w - MARGIN - COST_WIDTH, y, COST_WIDTH, _money(sum(m.total for m in members)), 7, "R")
                 y = end + 2
