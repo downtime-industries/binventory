@@ -148,6 +148,16 @@ export interface ItemInput {
   tags?: string[];
 }
 
+export type ItemSort = 'newest' | 'updated' | 'name' | 'quantity' | 'value';
+
+export interface InventoryStats {
+  item_count: number;
+  total_quantity: number;
+  total_value: number;
+  checked_out_count: number;
+  unplaced_count: number;
+}
+
 export interface SearchResult {
   items: Item[];
   total: number;
@@ -155,8 +165,8 @@ export interface SearchResult {
 
 export interface AutocompleteResult {
   items: string[];
-  areas: LocationRef[];
-  containers: (LocationRef & { parent_name: string | null })[];
-  bins: (LocationRef & { parent_name: string | null })[];
+  areas: Omit<LocationRef, 'type'>[];
+  containers: (Omit<LocationRef, 'type'> & { parent_name: string | null })[];
+  bins: (Omit<LocationRef, 'type'> & { parent_name: string | null })[];
   tags: Tag[];
 }

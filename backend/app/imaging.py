@@ -55,7 +55,8 @@ def process_upload(data: bytes, content_type: Optional[str]) -> ProcessedImage:
         )
 
     try:
-        image = Image.open(io.BytesIO(data))
+        # Only these decoders ever see an upload, whatever its content type says.
+        image = Image.open(io.BytesIO(data), formats=list(ALLOWED_CONTENT_TYPES.values()))
         image.load()  # decode fully now, so a truncated/corrupt upload fails here
     except Exception as exc:
         raise InvalidImageError("File is not a valid image") from exc

@@ -1,6 +1,34 @@
-import { useQuery, useMutation, useQueryClient } from 'react-query';
-import { itemsAPI, ItemsQuery } from '../api/api';
+import { useQuery, useMutation, useQueryClient, QueryClient } from 'react-query';
+import { attachmentsAPI, itemsAPI, ItemsQuery } from '../api/api';
 import type { ItemCheckIn, ItemInput } from '../types';
+
+// Any change to an item can move counts on places, tags and the dashboard
+// (and saving one can create new places and tags), so every inventory
+// mutation refreshes all of them rather than guessing which ones apply.
+const INVENTORY_KEYS = [
+  'items',
+  'item',
+  'stats',
+  'checked-out-items',
+  'recent-locations',
+  'locations',
+  'location',
+  'areas',
+  'containers',
+  'bins',
+  'tags',
+  'tag',
+  'searchAutocomplete',
+];
+
+const refreshInventory = (queryClient: QueryClient) => {
+  for (const key of INVENTORY_KEYS) queryClient.invalidateQueries(key);
+};
+
+const useInventoryMutation = <TData, TVariables>(mutate: (variables: TVariables) => Promise<TData>) => {
+  const queryClient = useQueryClient();
+  return useMutation<TData, any, TVariables>(mutate, { onSuccess: () => refreshInventory(queryClient) });
+};
 
 // Hook for fetching items with filtering and pagination
 export const useItems = (params: ItemsQuery = {}) => {
@@ -16,42 +44,9 @@ export const useItem = (id: number) => {
   });
 };
 
-// Hook for creating a new item
-export const useCreateItem = () => {
-  const queryClient = useQueryClient();
-
-  return useMutation((data: ItemInput) => itemsAPI.createItem(data), {
-    onSuccess: () => {
-      queryClient.invalidateQueries('items');
-      queryClient.invalidateQueries('recent-locations');
-    },
-  });
-};
-
-// Hook for updating an item
-export const useUpdateItem = () => {
-  const queryClient = useQueryClient();
-
-  return useMutation(
-    ({ id, data }: { id: number; data: Partial<ItemInput> }) => itemsAPI.updateItem(id, data),
-    {
-      onSuccess: (_, variables) => {
-        queryClient.invalidateQueries('items');
-        queryClient.invalidateQueries(['item', variables.id]);
-      },
-    }
-  );
-};
-
-// Hook for deleting an item
-export const useDeleteItem = () => {
-  const queryClient = useQueryClient();
-
-  return useMutation(itemsAPI.deleteItem, {
-    onSuccess: () => {
-      queryClient.invalidateQueries('items');
-    },
-  });
+// Hook for fetching workspace-wide totals
+export const useStats = () => {
+  return useQuery('stats', itemsAPI.getStats);
 };
 
 // Hook for fetching every currently checked-out item
@@ -59,32 +54,31 @@ export const useCheckedOutItems = () => {
   return useQuery('checked-out-items', () => itemsAPI.getCheckedOutItems());
 };
 
-// Hook for checking an item out (unassigning it from its bin to use it)
-export const useCheckOutItem = () => {
-  const queryClient = useQueryClient();
+export const useCreateItem = () => useInventoryMutation((data: ItemInput) => itemsAPI.createItem(data));
 
-  return useMutation((id: number) => itemsAPI.checkOutItem(id), {
+export const useUpdateItem = () =>
+  useInventoryMutation(({ id, data }: { id: number; data: Partial<ItemInput> }) => itemsAPI.updateItem(id, data));
+
+// Not useInventoryMutation: refetching ['item', id] for the item just
+// deleted would 404 while its panel is still open.
+export const useDeleteItem = () => {
+  const queryClient = useQueryClient();
+  return useMutation<{ message: string }, any, number>(itemsAPI.deleteItem, {
     onSuccess: (_, id) => {
-      queryClient.invalidateQueries('items');
-      queryClient.invalidateQueries(['item', id]);
-      queryClient.invalidateQueries('checked-out-items');
+      queryClient.cancelQueries(['item', id]);
+      for (const key of INVENTORY_KEYS) if (key !== 'item') queryClient.invalidateQueries(key);
     },
   });
 };
 
-// Hook for checking an item back in (returning it to storage)
-export const useCheckInItem = () => {
-  const queryClient = useQueryClient();
+// Unassigns an item from its place because it's being taken to use
+export const useCheckOutItem = () => useInventoryMutation((id: number) => itemsAPI.checkOutItem(id));
 
-  return useMutation(
-    ({ id, data }: { id: number; data?: ItemCheckIn }) => itemsAPI.checkInItem(id, data),
-    {
-      onSuccess: (_, variables) => {
-        queryClient.invalidateQueries('items');
-        queryClient.invalidateQueries(['item', variables.id]);
-        queryClient.invalidateQueries('checked-out-items');
-        queryClient.invalidateQueries('recent-locations');
-      },
-    }
-  );
-};
+// Returns an item to storage
+export const useCheckInItem = () =>
+  useInventoryMutation(({ id, data }: { id: number; data?: ItemCheckIn }) => itemsAPI.checkInItem(id, data));
+
+export const useUploadItemPhoto = () =>
+  useInventoryMutation(({ id, file }: { id: number; file: File }) => attachmentsAPI.uploadForItem(id, file));
+
+export const useRemovePhoto = () => useInventoryMutation((id: number) => attachmentsAPI.remove(id));

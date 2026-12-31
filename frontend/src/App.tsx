@@ -1,14 +1,14 @@
 import { Routes, Route, Navigate } from 'react-router-dom'
-import { useState, useEffect } from 'react'
 import MainLayout from './layouts/MainLayout'
 import { useWorkspace } from './context/WorkspaceContext'
 
 // Pages
-import HomePage from './pages/HomePage'
+import DashboardPage from './pages/DashboardPage'
+import ItemsPage from './pages/ItemsPage'
+import PlacesPage from './pages/PlacesPage'
+import LocationPage from './pages/LocationPage'
+import TagsPage from './pages/TagsPage'
 import TagPage from './pages/TagPage'
-import AreaPage from './pages/AreaPage'
-import ContainerPage from './pages/ContainerPage'
-import BinPage from './pages/BinPage'
 import CheckedOutPage from './pages/CheckedOutPage'
 import NotFoundPage from './pages/NotFoundPage'
 import LoginPage from './pages/LoginPage'
@@ -28,17 +28,17 @@ const ProtectedRoute = ({ children }: { children: JSX.Element }) => {
   }
 
   if (isLoading) {
-    return <div className="flex h-screen items-center justify-center">Loading...</div>;
+    return <div className="flex h-screen items-center justify-center" role="status">loading…</div>;
   }
 
   if (error || !workspaceId) {
     return (
       <div className="flex h-screen items-center justify-center text-center px-4">
         <div>
-          <p className="text-lg font-medium text-gray-900 dark:text-white">
+          <p className="text-title font-medium">
             {error || 'No workspace is available for this account.'}
           </p>
-          <p className="mt-2 text-sm text-gray-500 dark:text-gray-400">
+          <p className="mt-2 text-sm text-muted">
             Try refreshing, or contact support if this keeps happening.
           </p>
         </div>
@@ -50,22 +50,6 @@ const ProtectedRoute = ({ children }: { children: JSX.Element }) => {
 };
 
 function App() {
-  const [isInitializing, setIsInitializing] = useState(true);
-  
-  useEffect(() => {
-    // Check if there's a token on app load
-    const token = localStorage.getItem('token');
-    
-    // Add a small delay to prevent flashing of login page
-    setTimeout(() => {
-      setIsInitializing(false);
-    }, 300);
-  }, []);
-  
-  if (isInitializing) {
-    return <div className="flex h-screen items-center justify-center">Loading...</div>;
-  }
-  
   return (
     <Routes>
       <Route path="/login" element={<LoginPage />} />
@@ -77,11 +61,14 @@ function App() {
           <MainLayout />
         </ProtectedRoute>
       }>
-        <Route index element={<HomePage />} />
+        <Route index element={<DashboardPage />} />
+        <Route path="items" element={<ItemsPage />} />
+        <Route path="locations" element={<PlacesPage />} />
+        <Route path="tags" element={<TagsPage />} />
         <Route path="tags/:tag" element={<TagPage />} />
-        <Route path="areas/:id" element={<AreaPage />} />
-        <Route path="containers/:id" element={<ContainerPage />} />
-        <Route path="bins/:id" element={<BinPage />} />
+        <Route path="areas/:id" element={<LocationPage />} />
+        <Route path="containers/:id" element={<LocationPage />} />
+        <Route path="bins/:id" element={<LocationPage />} />
         <Route path="checked-out" element={<CheckedOutPage />} />
         <Route path="members" element={<MembersPage />} />
         <Route path="mcp-access" element={<MCPCredentialsPage />} />

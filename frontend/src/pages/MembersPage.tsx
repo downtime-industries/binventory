@@ -1,25 +1,29 @@
 import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from 'react-query';
 import { invitationsAPI, membersAPI } from '../api/api';
+import CopyField from '../components/common/CopyField';
+import { Button, Card, CardHeader, ConfirmButton, ErrorState, PageHeader, SkeletonRows, TextField } from '../components/ui';
+import { useToast } from '../context/ToastContext';
 import { useWorkspace } from '../context/WorkspaceContext';
+import { errorMessage } from '../lib/errors';
 
 const MembersPage = () => {
   const { memberships, workspaceId } = useWorkspace();
   const currentMembership = memberships.find((m) => m.workspace.id === workspaceId);
   const isOwner = currentMembership?.role === 'owner';
 
+  const showToast = useToast();
   const queryClient = useQueryClient();
-  const { data: members = [], isLoading } = useQuery('members', membersAPI.list);
+  const { data: members, isError, refetch } = useQuery('members', membersAPI.list);
 
   const [inviteEmail, setInviteEmail] = useState('');
   const [inviteLink, setInviteLink] = useState<string | null>(null);
   const [inviteError, setInviteError] = useState<string | null>(null);
-  const [copied, setCopied] = useState(false);
 
   const removeMutation = useMutation(membersAPI.remove, {
     onSuccess: () => queryClient.invalidateQueries('members'),
     onError: (err: any) => {
-      alert(err?.response?.data?.detail || 'Failed to remove member.');
+      showToast(errorMessage(err, "Couldn't remove them. Please try again."), { error: true });
     },
   });
 
@@ -32,88 +36,72 @@ const MembersPage = () => {
       setInviteLink(invite.invite_url);
       setInviteEmail('');
     } catch (err: any) {
-      setInviteError(err?.response?.data?.detail || 'Failed to create invitation.');
-    }
-  };
-
-  const handleCopy = () => {
-    if (!inviteLink) return;
-    navigator.clipboard.writeText(inviteLink);
-    setCopied(true);
-    setTimeout(() => setCopied(false), 2000);
-  };
-
-  const handleRemove = (userId: number) => {
-    if (window.confirm('Remove this member from the workspace?')) {
-      removeMutation.mutate(userId);
+      setInviteError(errorMessage(err, "Couldn't create the invitation. Please try again."));
     }
   };
 
   return (
-    <div>
-      <h1 className="text-2xl font-bold mb-6">Workspace Members</h1>
+    <>
+      <PageHeader title="members" description="Everyone here can see and change this workspace's inventory." />
 
       {isOwner && (
-        <div className="mb-8 bg-white dark:bg-gray-800 rounded-lg shadow p-4">
-          <h2 className="text-lg font-medium mb-3">Invite someone</h2>
-          <form onSubmit={handleInvite} className="flex flex-col sm:flex-row gap-2">
-            <input
-              type="email"
-              required
-              placeholder="email@example.com"
-              value={inviteEmail}
-              onChange={(e) => setInviteEmail(e.target.value)}
-              className="flex-grow rounded-md border-gray-300 shadow-sm focus:border-blue-500 focus:ring-blue-500 dark:bg-gray-700 dark:border-gray-600 dark:text-white"
-            />
-            <button type="submit" className="btn btn-primary whitespace-nowrap">
-              Create Invite Link
-            </button>
+        <Card className="mb-4">
+          <CardHeader title="invite someone" />
+          <form onSubmit={handleInvite} className="flex flex-col gap-4 p-5 sm:flex-row sm:items-end">
+            <div className="flex-1">
+              <TextField
+                id="invite-email"
+                label="their email"
+                type="email"
+                required
+                value={inviteEmail}
+                onChange={(e) => setInviteEmail(e.target.value)}
+              />
+            </div>
+            <Button type="submit" variant="primary">
+              create invite link
+            </Button>
           </form>
-          {inviteError && (
-            <p className="mt-2 text-sm text-red-600 dark:text-red-400">{inviteError}</p>
-          )}
-          {inviteLink && (
-            <div className="mt-3 flex items-center gap-2 p-2 bg-gray-50 dark:bg-gray-700 rounded">
-              <code className="flex-grow text-sm truncate">{inviteLink}</code>
-              <button
-                onClick={handleCopy}
-                className="text-sm text-blue-600 dark:text-blue-400 hover:underline whitespace-nowrap"
-              >
-                {copied ? 'Copied!' : 'Copy'}
-              </button>
+          {(inviteError || inviteLink) && (
+            <div className="px-5 pb-5">
+              {inviteError && (
+                <p role="alert" className="text-sm text-danger">
+                  {inviteError}
+                </p>
+              )}
+              {inviteLink && <CopyField label="Send them this link however you like. It lets them join." value={inviteLink} />}
             </div>
           )}
-          <p className="mt-2 text-xs text-gray-500 dark:text-gray-400">
-            Share this link however you like (text, email, chat) - it lets the invited person join.
-          </p>
-        </div>
+        </Card>
       )}
 
-      <div className="bg-white dark:bg-gray-800 rounded-lg shadow divide-y dark:divide-gray-700">
-        {isLoading ? (
-          <p className="p-4 text-gray-500 dark:text-gray-400">Loading...</p>
+      <Card>
+        {isError ? (
+          <ErrorState what="members" onRetry={() => refetch()} />
+        ) : !members ? (
+          <SkeletonRows rows={2} />
         ) : (
-          members.map((member) => (
-            <div key={member.user_id} className="flex justify-between items-center p-4">
-              <div>
-                <p className="font-medium text-gray-900 dark:text-white">
-                  {member.email || member.username}
-                </p>
-                <p className="text-sm text-gray-500 dark:text-gray-400 capitalize">{member.role}</p>
-              </div>
-              {isOwner && (
-                <button
-                  onClick={() => handleRemove(member.user_id)}
-                  className="text-sm text-red-600 dark:text-red-400 hover:underline"
-                >
-                  Remove
-                </button>
-              )}
-            </div>
-          ))
+          <ul className="divide-y">
+            {members.map((member) => (
+              <li key={member.user_id} className="flex min-h-[64px] items-center justify-between gap-4 px-5 py-3">
+                <div className="min-w-0">
+                  <p className="break-words font-medium">{member.email || member.username}</p>
+                  <p className="text-sm text-muted">{member.role}</p>
+                </div>
+                {isOwner && (
+                  <ConfirmButton
+                    confirmLabel="press again to remove"
+                    onConfirm={() => removeMutation.mutate(member.user_id)}
+                  >
+                    remove
+                  </ConfirmButton>
+                )}
+              </li>
+            ))}
+          </ul>
         )}
-      </div>
-    </div>
+      </Card>
+    </>
   );
 };
 

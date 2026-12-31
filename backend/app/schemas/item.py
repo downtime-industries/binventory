@@ -1,4 +1,5 @@
 from datetime import datetime
+from enum import Enum
 from typing import List, Optional
 
 from pydantic import BaseModel, ConfigDict, field_validator
@@ -7,7 +8,23 @@ from .attachment import AttachmentOut
 from .location import LocationBreadcrumb
 from .tag import TagRef
 
-__all__ = ["ItemCreate", "ItemUpdate", "ItemOut", "SearchResult", "ItemCheckIn"]
+__all__ = [
+    "ItemCreate",
+    "ItemUpdate",
+    "ItemOut",
+    "ItemSort",
+    "SearchResult",
+    "ItemCheckIn",
+    "InventoryStats",
+]
+
+
+class ItemSort(str, Enum):
+    newest = "newest"
+    updated = "updated"
+    name = "name"
+    quantity = "quantity"
+    value = "value"
 
 
 def _reject_non_http_scheme(value: Optional[str]) -> Optional[str]:
@@ -86,3 +103,16 @@ class ItemCheckIn(BaseModel):
 class SearchResult(BaseModel):
     items: List[ItemOut]
     total: int
+
+
+class InventoryStats(BaseModel):
+    """Workspace-wide totals for the dashboard."""
+
+    item_count: int
+    total_quantity: int
+    # Sum of quantity * cost, i.e. `cost` is treated as a per-unit price.
+    total_value: float
+    checked_out_count: int
+    # Items with no location that aren't checked out - i.e. never put away,
+    # as opposed to deliberately in use.
+    unplaced_count: int

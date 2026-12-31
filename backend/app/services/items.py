@@ -1,13 +1,13 @@
 from datetime import datetime
 from typing import Optional
 
-from sqlalchemy import func, select, text
+from sqlalchemy import and_, case, func, select, text
 from sqlalchemy.exc import OperationalError
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
 from ..models import Item, Location, LocationType, Tag, item_tags
-from ..schemas import ItemCreate, ItemOut, ItemUpdate, TagRef
+from ..schemas import InventoryStats, ItemCreate, ItemOut, ItemSort, ItemUpdate, TagRef
 from .attachments import list_attachments_for_item, to_attachment_out
 from .locations import (
     get_breadcrumb,
@@ -17,6 +17,16 @@ from .locations import (
     resolve_location_chain,
 )
 from .tags import get_or_create_tag, get_tag_by_name
+
+
+# id is always the final tiebreaker so pagination stays stable.
+_SORT_ORDER = {
+    ItemSort.newest: (Item.id.desc(),),
+    ItemSort.updated: (Item.updated_at.desc(), Item.id.desc()),
+    ItemSort.name: (func.lower(Item.name), Item.id),
+    ItemSort.quantity: (Item.quantity.desc(), Item.id.desc()),
+    ItemSort.value: ((Item.quantity * Item.cost).desc(), Item.id.desc()),
+}
 
 
 class ItemError(ValueError):
@@ -100,6 +110,13 @@ async def _search_item_ids(session: AsyncSession, workspace_id: int, search: str
 
     like = f"%{search}%"
 
+    # Full-text search only matches whole words and gives up on punctuation,
+    # so "rasp" or "CM5 (16GB)" would otherwise miss an obvious name match.
+    name_rows = await session.execute(
+        select(Item.id).where(Item.workspace_id == workspace_id, Item.name.ilike(like))
+    )
+    candidate_ids.update(row[0] for row in name_rows.all())
+
     loc_rows = await session.execute(
         select(Location.id).where(Location.workspace_id == workspace_id, Location.name.ilike(like))
     )
@@ -138,6 +155,8 @@ async def list_items(
     tag: Optional[str] = None,
     skip: int = 0,
     limit: int = 100,
+    unplaced: bool = False,
+    sort: ItemSort = ItemSort.newest,
 ) -> tuple[list[ItemOut], int]:
     stmt = _item_query(workspace_id)
 
@@ -146,6 +165,9 @@ async def list_items(
         if not descendant_ids:
             return [], 0
         stmt = stmt.where(Item.location_id.in_(descendant_ids))
+
+    if unplaced:
+        stmt = stmt.where(Item.location_id.is_(None), Item.checked_out_at.is_(None))
 
     if tag:
         tag_row = await get_tag_by_name(session, workspace_id, tag)
@@ -164,10 +186,27 @@ async def list_items(
     count_stmt = select(func.count()).select_from(stmt.with_only_columns(Item.id).subquery())
     total = (await session.execute(count_stmt)).scalar_one()
 
-    stmt = stmt.order_by(Item.id.desc()).offset(skip).limit(limit)
+    stmt = stmt.order_by(*_SORT_ORDER[sort]).offset(skip).limit(limit)
     items = (await session.execute(stmt)).scalars().unique().all()
 
     return [await to_item_out(session, item) for item in items], total
+
+
+async def get_inventory_stats(session: AsyncSession, workspace_id: int) -> InventoryStats:
+    in_use = Item.checked_out_at.is_not(None)
+    unplaced = and_(Item.location_id.is_(None), Item.checked_out_at.is_(None))
+    row = (
+        await session.execute(
+            select(
+                func.count(Item.id).label("item_count"),
+                func.coalesce(func.sum(Item.quantity), 0).label("total_quantity"),
+                func.coalesce(func.sum(Item.quantity * Item.cost), 0.0).label("total_value"),
+                func.coalesce(func.sum(case((in_use, 1), else_=0)), 0).label("checked_out_count"),
+                func.coalesce(func.sum(case((unplaced, 1), else_=0)), 0).label("unplaced_count"),
+            ).where(Item.workspace_id == workspace_id)
+        )
+    ).one()
+    return InventoryStats(**row._mapping)
 
 
 async def get_item(session: AsyncSession, workspace_id: int, item_id: int) -> Optional[ItemOut]:
@@ -377,6 +416,15 @@ async def search_autocomplete(session: AsyncSession, workspace_id: int, q: str, 
         except OperationalError:
             await session.rollback()
 
+    # Same reasoning as _search_item_ids: suggest partial-word matches too.
+    name_rows = await session.execute(
+        select(Item.name)
+        .where(Item.workspace_id == workspace_id, Item.name.ilike(f"%{q}%"))
+        .distinct()
+        .limit(limit)
+    )
+    item_names.update(row[0] for row in name_rows.all())
+
     areas = await list_locations(session, workspace_id, type=LocationType.area, search=q)
     containers = await list_locations(session, workspace_id, type=LocationType.container, search=q)
     bins = await list_locations(session, workspace_id, type=LocationType.bin, search=q)
@@ -390,7 +438,7 @@ async def search_autocomplete(session: AsyncSession, workspace_id: int, q: str, 
     tags = tag_rows.scalars().all()
 
     return {
-        "items": list(item_names)[:limit],
+        "items": sorted(item_names, key=str.lower)[:limit],
         "areas": [{"id": a.id, "name": a.name} for a in areas[:limit]],
         "containers": [
             {"id": c.id, "name": c.name, "parent_name": c.parent_name} for c in containers[:limit]

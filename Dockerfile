@@ -1,4 +1,4 @@
-FROM node:18-alpine AS frontend-builder
+FROM node:22-alpine AS frontend-builder
 
 # Set working directory for frontend build
 WORKDIR /app/frontend
@@ -23,8 +23,8 @@ FROM python:3.11-slim
 WORKDIR /app
 
 # Copy Python requirements and install dependencies
-COPY requirements.txt .
-RUN pip install --no-cache-dir -r requirements.txt
+COPY requirements.txt constraints.txt ./
+RUN pip install --no-cache-dir -r requirements.txt -c constraints.txt
 
 # Copy backend code
 COPY backend/ /app/backend/

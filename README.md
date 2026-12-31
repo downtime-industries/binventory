@@ -6,7 +6,7 @@ A home inventory management system for tracking items across areas,
 containers, and bins - with tagging, search, photos, and MCP agent access
 built in. Self-host it for free, or use the hosted version.
 
-![Binventory Homage](docs/BinventoryHomePage.png)
+![Binventory dashboard](docs/BinventoryHomePage.png)
 
 ## Hosted version
 
@@ -53,7 +53,8 @@ and local setup instructions.
 - Multi-user workspaces with invite links and roles
 - Full-text search, including across tags and locations
 - Photo attachments on items and locations
-- Dark mode support
+- Dashboard with totals, a storage board and what's checked out
+- Black and grey themes ([design system](docs/DESIGN.md))
 - Mobile-friendly responsive design
 - [MCP server](GENERATION.md#mcp-server) for use with a custom agent harness or any other MCP client
 

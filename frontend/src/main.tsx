@@ -3,8 +3,10 @@ import ReactDOM from 'react-dom/client'
 import { BrowserRouter as Router } from 'react-router-dom'
 import { QueryClient, QueryClientProvider } from 'react-query'
 import App from './App'
+import '@fontsource-variable/hanken-grotesk'
 import './index.css'
 import { ThemeProvider } from './context/ThemeContext'
+import { ToastProvider } from './context/ToastContext'
 import { WorkspaceProvider } from './context/WorkspaceContext'
 
 const queryClient = new QueryClient({
@@ -22,7 +24,9 @@ ReactDOM.createRoot(document.getElementById('root')!).render(
       <ThemeProvider>
         <Router>
           <WorkspaceProvider>
-            <App />
+            <ToastProvider>
+              <App />
+            </ToastProvider>
           </WorkspaceProvider>
         </Router>
       </ThemeProvider>

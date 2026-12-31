@@ -12,7 +12,7 @@ Binventory is a web-based inventory management system designed for home use. It 
 ### Prerequisites
 
 - Python 3.8+ (for backend)
-- Node.js 14+ (for frontend)
+- Node.js 20.19+ (for frontend)
 - npm or yarn (for frontend)
 
 ### Setup Backend

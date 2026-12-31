@@ -88,3 +88,10 @@ def test_supports_png_and_webp(content_type):
     assert result.content_type == content_type
     # Round-trips through the same format without error.
     Image.open(io.BytesIO(result.display_bytes)).load()
+
+
+def test_rejects_other_formats_labelled_as_an_allowed_type():
+    buf = io.BytesIO()
+    Image.new("RGB", (4, 4)).save(buf, format="TIFF")
+    with pytest.raises(InvalidImageError):
+        process_upload(buf.getvalue(), "image/jpeg")

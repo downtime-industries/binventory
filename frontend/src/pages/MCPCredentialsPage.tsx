@@ -2,6 +2,11 @@ import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from 'react-query';
 import { mcpCredentialsAPI } from '../api/api';
 import { useWorkspace } from '../context/WorkspaceContext';
+import CopyField from '../components/common/CopyField';
+import { Button, Card, CardHeader, ConfirmButton, EmptyState, ErrorState, Field, PageHeader, SkeletonRows, TextField } from '../components/ui';
+import { useToast } from '../context/ToastContext';
+import { errorMessage } from '../lib/errors';
+import { formatAgo } from '../lib/format';
 import type { MCPCredentialScope } from '../types';
 
 const MCPCredentialsPage = () => {
@@ -9,8 +14,9 @@ const MCPCredentialsPage = () => {
   const currentMembership = memberships.find((m) => m.workspace.id === workspaceId);
   const isOwner = currentMembership?.role === 'owner';
 
+  const showToast = useToast();
   const queryClient = useQueryClient();
-  const { data: credentials = [], isLoading } = useQuery('mcp-credentials', mcpCredentialsAPI.list, {
+  const { data: credentials, isError, refetch } = useQuery('mcp-credentials', mcpCredentialsAPI.list, {
     enabled: isOwner,
   });
 
@@ -18,7 +24,6 @@ const MCPCredentialsPage = () => {
   const [scope, setScope] = useState<MCPCredentialScope>('read_write');
   const [newToken, setNewToken] = useState<string | null>(null);
   const [createError, setCreateError] = useState<string | null>(null);
-  const [copied, setCopied] = useState(false);
 
   const createMutation = useMutation(
     (vars: { name: string; scope: MCPCredentialScope }) => mcpCredentialsAPI.create(vars.name, vars.scope),
@@ -29,7 +34,7 @@ const MCPCredentialsPage = () => {
         queryClient.invalidateQueries('mcp-credentials');
       },
       onError: (err: any) => {
-        setCreateError(err?.response?.data?.detail || 'Failed to create credential.');
+        setCreateError(errorMessage(err, "Couldn't create the token. Please try again."));
       },
     }
   );
@@ -37,7 +42,7 @@ const MCPCredentialsPage = () => {
   const revokeMutation = useMutation(mcpCredentialsAPI.revoke, {
     onSuccess: () => queryClient.invalidateQueries('mcp-credentials'),
     onError: (err: any) => {
-      alert(err?.response?.data?.detail || 'Failed to revoke credential.');
+      showToast(errorMessage(err, "Couldn't revoke the token. Please try again."), { error: true });
     },
   });
 
@@ -48,110 +53,89 @@ const MCPCredentialsPage = () => {
     createMutation.mutate({ name, scope });
   };
 
-  const handleCopy = () => {
-    if (!newToken) return;
-    navigator.clipboard.writeText(newToken);
-    setCopied(true);
-    setTimeout(() => setCopied(false), 2000);
-  };
-
-  const handleRevoke = (id: number) => {
-    if (window.confirm('Revoke this MCP credential? Anything using it will stop working immediately.')) {
-      revokeMutation.mutate(id);
-    }
-  };
-
   if (!isOwner) {
-    return (
-      <div>
-        <h1 className="text-2xl font-bold mb-6">MCP Access</h1>
-        <p className="text-gray-500 dark:text-gray-400">
-          Only the workspace owner can manage MCP credentials.
-        </p>
-      </div>
-    );
+    return <PageHeader title="agent access" description="Only the workspace owner can manage agent access." />;
   }
 
   return (
-    <div>
-      <h1 className="text-2xl font-bold mb-2">MCP Access</h1>
-      <p className="text-gray-500 dark:text-gray-400 mb-6">
-        Bearer tokens for connecting an agent harness (Claude Desktop, a custom
-        MCP client, ...) to this workspace's inventory. Each token is scoped to
-        this workspace only, and can be revoked at any time.
-      </p>
+    <>
+      <PageHeader
+        title="agent access"
+        description="Tokens that let an MCP client, such as Claude Desktop, work with this workspace's inventory. Each one reaches only this workspace, and you can revoke it at any time."
+      />
 
-      <div className="mb-8 bg-white dark:bg-gray-800 rounded-lg shadow p-4">
-        <h2 className="text-lg font-medium mb-3">Create a credential</h2>
-        <form onSubmit={handleCreate} className="flex flex-col sm:flex-row gap-2">
-          <input
-            type="text"
-            required
-            placeholder="e.g. Claude Desktop"
-            value={name}
-            onChange={(e) => setName(e.target.value)}
-            className="flex-grow rounded-md border-gray-300 shadow-sm focus:border-blue-500 focus:ring-blue-500 dark:bg-gray-700 dark:border-gray-600 dark:text-white"
-          />
-          <select
-            value={scope}
-            onChange={(e) => setScope(e.target.value as MCPCredentialScope)}
-            className="rounded-md border-gray-300 shadow-sm focus:border-blue-500 focus:ring-blue-500 dark:bg-gray-700 dark:border-gray-600 dark:text-white"
-          >
-            <option value="read_write">Read/write</option>
-            <option value="read_only">Read-only</option>
-          </select>
-          <button type="submit" className="btn btn-primary whitespace-nowrap">
-            Create Credential
-          </button>
+      <Card>
+        <CardHeader title="new token" />
+        <form onSubmit={handleCreate} className="flex flex-col gap-4 p-5 sm:flex-row sm:items-end">
+          <div className="flex-1">
+            <TextField
+              id="token-name"
+              label="name"
+              required
+              placeholder="Claude Desktop"
+              value={name}
+              onChange={(e) => setName(e.target.value)}
+            />
+          </div>
+          <Field id="token-scope" label="can">
+            <select
+              id="token-scope"
+              value={scope}
+              onChange={(e) => setScope(e.target.value as MCPCredentialScope)}
+              className="input"
+            >
+              <option value="read_write">read and write</option>
+              <option value="read_only">read only</option>
+            </select>
+          </Field>
+          <Button type="submit" variant="primary" disabled={createMutation.isLoading}>
+            create token
+          </Button>
         </form>
-        {createError && <p className="mt-2 text-sm text-red-600 dark:text-red-400">{createError}</p>}
-        {newToken && (
-          <div className="mt-3 p-3 bg-gray-50 dark:bg-gray-700 rounded">
-            <p className="text-sm font-medium text-gray-900 dark:text-white mb-1">
-              Copy this token now - it won't be shown again.
-            </p>
-            <div className="flex items-center gap-2">
-              <code className="flex-grow text-sm truncate">{newToken}</code>
-              <button
-                onClick={handleCopy}
-                className="text-sm text-blue-600 dark:text-blue-400 hover:underline whitespace-nowrap"
-              >
-                {copied ? 'Copied!' : 'Copy'}
-              </button>
-            </div>
+        {(createError || newToken) && (
+          <div className="px-5 pb-5">
+            {createError && (
+              <p role="alert" className="text-sm text-danger">
+                {createError}
+              </p>
+            )}
+            {newToken && <CopyField label="Copy this token now. It won't be shown again." value={newToken} />}
           </div>
         )}
-      </div>
+      </Card>
 
-      <div className="bg-white dark:bg-gray-800 rounded-lg shadow divide-y dark:divide-gray-700">
-        {isLoading ? (
-          <p className="p-4 text-gray-500 dark:text-gray-400">Loading...</p>
+      <Card className="mt-4">
+        <CardHeader title="active tokens" />
+        {isError ? (
+          <ErrorState what="your tokens" onRetry={() => refetch()} />
+        ) : !credentials ? (
+          <SkeletonRows rows={2} />
         ) : credentials.length === 0 ? (
-          <p className="p-4 text-gray-500 dark:text-gray-400">No MCP credentials yet.</p>
+          <EmptyState title="No tokens yet" />
         ) : (
-          credentials.map((credential) => (
-            <div key={credential.id} className="flex justify-between items-center p-4">
-              <div>
-                <p className="font-medium text-gray-900 dark:text-white">{credential.name}</p>
-                <p className="text-sm text-gray-500 dark:text-gray-400">
-                  <code>{credential.token_prefix}...</code> &middot;{' '}
-                  {credential.scope === 'read_only' ? 'Read-only' : 'Read/write'}
-                  {credential.last_used_at
-                    ? ` · last used ${new Date(credential.last_used_at).toLocaleString()}`
-                    : ' · never used'}
-                </p>
-              </div>
-              <button
-                onClick={() => handleRevoke(credential.id)}
-                className="text-sm text-red-600 dark:text-red-400 hover:underline"
-              >
-                Revoke
-              </button>
-            </div>
-          ))
+          <ul className="divide-y">
+            {credentials.map((credential) => (
+              <li key={credential.id} className="flex items-center justify-between gap-4 px-5 py-3">
+                <div className="min-w-0">
+                  <p className="break-words font-medium">{credential.name}</p>
+                  <p className="text-sm text-muted">
+                    <code>{credential.token_prefix}…</code>,{' '}
+                    {credential.scope === 'read_only' ? 'read only' : 'read and write'},{' '}
+                    {credential.last_used_at ? `last used ${formatAgo(credential.last_used_at)}` : 'never used'}
+                  </p>
+                </div>
+                <ConfirmButton
+                  confirmLabel="press again to revoke"
+                  onConfirm={() => revokeMutation.mutate(credential.id)}
+                >
+                  revoke
+                </ConfirmButton>
+              </li>
+            ))}
+          </ul>
         )}
-      </div>
-    </div>
+      </Card>
+    </>
   );
 };
 

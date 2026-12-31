@@ -2,10 +2,10 @@ import secrets
 from datetime import datetime, timedelta
 from typing import Optional
 
+import jwt
 from authlib.integrations.starlette_client import OAuth
 from fastapi import APIRouter, Depends, HTTPException, Request, status
 from fastapi.security import OAuth2PasswordBearer
-from jose import JWTError, jwt
 from starlette.config import Config
 from starlette.responses import RedirectResponse
 
@@ -76,7 +76,7 @@ async def get_current_user(token: Optional[str] = Depends(oauth2_scheme)) -> str
         if username is None:
             raise credentials_exception
         return TokenData(username=username).username
-    except JWTError:
+    except jwt.InvalidTokenError:
         raise credentials_exception
 
 

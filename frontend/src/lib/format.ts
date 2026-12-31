@@ -1,0 +1,26 @@
+const money = new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD' });
+const wholeMoney = new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD', maximumFractionDigits: 0 });
+const number = new Intl.NumberFormat('en-US');
+
+export const formatMoney = (value: number) => money.format(value);
+export const formatWholeMoney = (value: number) => wholeMoney.format(value);
+export const formatNumber = (value: number) => number.format(value);
+export const plural = (count: number, noun: string) => `${formatNumber(count)} ${noun}${count === 1 ? '' : 's'}`;
+
+// The API sends UTC timestamps without a zone suffix, which `new Date` would
+// otherwise read as local time.
+export const parseApiDate = (value: string) => new Date(/(Z|[+-]\d\d:?\d\d)$/.test(value) ? value : `${value}Z`);
+
+export const formatDateTime = (value: string) =>
+  parseApiDate(value).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' });
+
+export const formatAgo = (value: string) => {
+  const minutes = Math.floor((Date.now() - parseApiDate(value).getTime()) / 60000);
+  if (minutes < 1) return 'just now';
+  if (minutes < 60) return `${minutes} min ago`;
+  const hours = Math.floor(minutes / 60);
+  if (hours < 24) return `${hours} hr ago`;
+  const days = Math.floor(hours / 24);
+  if (days < 30) return days === 1 ? 'yesterday' : `${days} days ago`;
+  return parseApiDate(value).toLocaleDateString(undefined, { dateStyle: 'medium' });
+};
