@@ -125,6 +125,12 @@ class _Pdf(FPDF):
         self.set_font("hanken", "B" if bold else "", size)
         self.set_text_color(*color)
 
+    def _render_styled_text_line(self, *args, **kwargs):
+        # fpdf2 doesn't switch back after a line that ends in a fallback font,
+        # which garbles the next one. This makes every line set its own font.
+        self.current_font_is_set_on_page = False
+        return super()._render_styled_text_line(*args, **kwargs)
+
     def write_block(self, x: float, y: float, width: float, text: str, height: float, align: str = "L") -> float:
         """Wraps `text` into a column and returns where it ended."""
         self.set_xy(x, y)
