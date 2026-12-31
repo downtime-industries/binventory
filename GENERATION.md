@@ -268,6 +268,37 @@ callers (REST + MCP) never know which one is running. DDL for both lives in
 `backend/app/database/fts.py` - one source of truth shared by the
 migrations and the test suite.
 
+### Hosted search (Relevan)
+
+With `RELEVAN_API_KEY` set, [Relevan](https://relevan.dev) ranks search in the
+web app, on front desks and in `find_item`. Self-hosted installs leave it
+unset, and none of this runs.
+
+- **Index** (`services/search_index.py`): one index for all workspaces, created
+  and mapped by the app (`services/relevan.py`). A change queues the item in
+  `search_documents` in the same transaction, and a background task sends it
+  within seconds. Anything new that changes what `build_documents` returns has
+  to call `queue`. A sweep every 6 hours queues everything, which also fills a
+  new index. Rows without an item are deletions, however the item went.
+- **Signals:** how many are available, whether it's out, whether it has a
+  photo, check-outs in 90 days, the last check-out, and when it was added and
+  changed. Costs, serial numbers, links and people's names are never sent.
+- **Isolation:** each query is filtered by workspace, but that isn't relied on.
+  The index only suggests ids, and `list_items` reads them from our database,
+  scoped to the workspace.
+- **Local search still runs.** Its matches are added after Relevan's, for serial
+  numbers and for what isn't indexed yet. If Relevan fails or takes over 3
+  seconds, local search answers alone, and Relevan is left alone for 30 seconds.
+- **Agents** are told how sure a match is, which only `services/search.py`
+  knows, so it still decides what is a match. Relevan has a say in the order,
+  and suggests things when nothing matched.
+- **Sessions, users and feedback** (`services/item_search.py`): searches by one
+  person less than 30 minutes apart share a session. Relevan knows the person
+  by a keyed hash. Opening a result sends a click. Checking out, returning or
+  moving something found in the last hour sends a conversion, and an agent's
+  `get_item` sends an `llm_judgment`. `search_queries` holds what this needs
+  for 7 days, without the words searched for.
+
 The generated column is a meaningfully simpler mechanism than SQLite's
 triggers: Postgres maintains it automatically on every insert/update, so
 there's no separate sync code to get wrong (unlike the SQLite trigger-loss

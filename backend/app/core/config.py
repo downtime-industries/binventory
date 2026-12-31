@@ -142,3 +142,9 @@ FIRECRAWL_API_URL = (os.environ.get("FIRECRAWL_API_URL") or "https://api.firecra
 AUTOFILL_AI_URL = os.environ.get("AUTOFILL_AI_URL", "").rstrip("/")
 AUTOFILL_AI_KEY = os.environ.get("AUTOFILL_AI_KEY", "")
 AUTOFILL_AI_MODEL = os.environ.get("AUTOFILL_AI_MODEL", "")
+
+# Ranks search with Relevan (services/relevan.py), which means sending it the
+# text of every item. Without a write key, search is local.
+RELEVAN_API_KEY = os.environ.get("RELEVAN_API_KEY", "")
+RELEVAN_API_URL = (os.environ.get("RELEVAN_API_URL") or "https://api.relevan.dev").rstrip("/")
+RELEVAN_INDEX = os.environ.get("RELEVAN_INDEX") or "binventory-items"

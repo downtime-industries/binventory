@@ -20,7 +20,6 @@ from ..schemas import (
     DeskOut,
     DeskPerson,
     ItemOut,
-    ItemSort,
     PersonCreate,
     PersonOut,
 )
@@ -99,6 +98,10 @@ async def delete_person(
 # --- What the tablet can do ---
 
 
+def _searcher(desk: Desk) -> str:
+    return services.item_search.searcher(desk.workspace_id, desk_id=desk.id)
+
+
 def _found(item: ItemOut | None) -> DeskItem:
     if item is None:
         raise HTTPException(status_code=404, detail="That isn't in this inventory.")
@@ -118,8 +121,9 @@ async def find_items(
     session: AsyncSession = Depends(get_session),
     desk: Desk = Depends(get_desk),
 ):
+    ranking = await services.item_search.rank(session, desk.workspace_id, search, _searcher(desk))
     items, _ = await services.items.list_items(
-        session, desk.workspace_id, search=search, limit=SEARCH_LIMIT, sort=ItemSort.name
+        session, desk.workspace_id, search=search, limit=SEARCH_LIMIT, ranking=ranking
     )
     return [services.desks.to_desk_item(item) for item in items]
 
@@ -162,6 +166,7 @@ async def check_out(
         )
     except (ItemError, LoanError) as exc:
         raise HTTPException(status_code=400, detail=str(exc))
+    await services.item_search.used(session, desk.workspace_id, _searcher(desk), item_id, "check_out")
     return _found(item)
 
 
@@ -179,4 +184,5 @@ async def check_in(
         )
     except ItemError as exc:
         raise HTTPException(status_code=400, detail=str(exc))
+    await services.item_search.used(session, desk.workspace_id, _searcher(desk), item_id, "check_in")
     return _found(item)

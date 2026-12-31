@@ -22,7 +22,7 @@ from .desk import (
 )
 from .detail import LocationDetail, TagDetail
 from .entitlement import EntitlementsOut, EntitlementsSet
-from .item import InventoryStats, ItemCheckIn, ItemCreate, ItemOut, ItemSort, ItemUpdate, SearchResult
+from .item import InventoryStats, ItemCheckIn, ItemCreate, ItemOut, ItemSort, ItemUpdate, SearchClick, SearchResult
 from .loan import ItemCheckOut, LendingSettings, LoanList, LoanOut, LoanStatus, LoanUpdate
 from .location import (
     LocationBreadcrumb,
@@ -116,6 +116,7 @@ __all__ = [
     "ItemCheckIn",
     "ItemSort",
     "InventoryStats",
+    "SearchClick",
     "SearchResult",
     "LocationBreadcrumb",
     "LocationCreate",

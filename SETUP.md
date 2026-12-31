@@ -325,7 +325,7 @@ than one; omit it if you only have one):
 - `DELETE /api/connected-apps/{id}`: Disconnect an app immediately
 
 ### Items
-- `GET /api/items`: List all items with optional filtering
+- `GET /api/items`: List items, with optional filtering. A `search` puts the best match first unless you give a `sort`
 - `POST /api/items`: Create a new item
 - `GET /api/items/{item_id}`: Get a specific item
 - `PUT /api/items/{item_id}`: Update an item
@@ -333,6 +333,7 @@ than one; omit it if you only have one):
 - `POST /api/items/{item_id}/check-out`: Take an item out. Optional: `{"borrower": "...", "due_on": "2026-01-31", "quantity": 2}`. Without `quantity`, it's all that are left
 - `POST /api/items/{item_id}/check-in`: Put it back where it came from, or in the `area`, `container` or `bin` given. `quantity` returns only some, and `loan_id` says whose when more than one loan is open
 - `GET /api/search/autocomplete`: Autocomplete search results
+- `POST /api/search/clicks`: Say which result was opened: `{"search_id": "...", "item_id": 1}`. Only for a search that came with a `search_id`, which is null when search is local
 
 ### Lending
 An item's `loans` lists who has some of it and `available` is how many are

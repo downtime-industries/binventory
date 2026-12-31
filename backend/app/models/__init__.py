@@ -10,6 +10,7 @@ from .loan import Loan
 from .location import ALLOWED_PARENT_TYPES, Location, LocationType
 from .mcp_credential import MCPCredential, MCPCredentialScope
 from .recent_location import RecentItemLocation
+from .search import SearchDocument, SearchQuery
 from .tag import Tag, item_tags
 from .training import TrainedPerson, Training
 from .webhook import Webhook, WebhookDelivery
@@ -28,6 +29,8 @@ __all__ = [
     "Location",
     "LocationType",
     "ALLOWED_PARENT_TYPES",
+    "SearchDocument",
+    "SearchQuery",
     "Tag",
     "item_tags",
     "TrainedPerson",

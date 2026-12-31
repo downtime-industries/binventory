@@ -15,6 +15,7 @@ __all__ = [
     "ItemUpdate",
     "ItemOut",
     "ItemSort",
+    "SearchClick",
     "SearchResult",
     "ItemCheckIn",
     "InventoryStats",
@@ -22,6 +23,8 @@ __all__ = [
 
 
 class ItemSort(str, Enum):
+    # Best match first. Only means something with a search.
+    relevance = "relevance"
     newest = "newest"
     updated = "updated"
     name = "name"
@@ -144,6 +147,14 @@ class ItemCheckIn(BaseModel):
 class SearchResult(BaseModel):
     items: List[ItemOut]
     total: int
+    # Send it to /search/clicks when someone opens one of these. Null when
+    # search is local, which has no use for it.
+    search_id: Optional[str] = None
+
+
+class SearchClick(BaseModel):
+    search_id: Annotated[str, Field(max_length=200)]
+    item_id: Annotated[int, Field(ge=1, le=2**31 - 1)]
 
 
 class InventoryStats(BaseModel):

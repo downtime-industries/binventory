@@ -35,6 +35,8 @@ const useInventoryMutation = <TData, TVariables>(mutate: (variables: TVariables)
 export const useItems = (params: ItemsQuery = {}) => {
   return useQuery(['items', params], () => itemsAPI.getItems(params), {
     keepPreviousData: true,
+    // Coming back to the tab isn't another search.
+    refetchOnWindowFocus: !params.search,
   });
 };
 

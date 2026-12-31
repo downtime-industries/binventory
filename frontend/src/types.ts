@@ -247,7 +247,7 @@ export interface AutofillResult {
   photo: { content_type: string; data: string } | null;
 }
 
-export type ItemSort = 'newest' | 'updated' | 'name' | 'quantity' | 'value';
+export type ItemSort = 'relevance' | 'newest' | 'updated' | 'name' | 'quantity' | 'value';
 
 export interface InventoryStats {
   item_count: number;
@@ -260,6 +260,7 @@ export interface InventoryStats {
 export interface SearchResult {
   items: Item[];
   total: number;
+  search_id: string | null; // null when search is local
 }
 
 export interface AutocompleteResult {
