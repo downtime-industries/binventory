@@ -217,7 +217,11 @@ async def get_item(session: AsyncSession, workspace_id: int, item_id: int) -> Op
 
 
 async def create_item(
-    session: AsyncSession, workspace_id: int, data: ItemCreate, user_id: Optional[int] = None
+    session: AsyncSession,
+    workspace_id: int,
+    data: ItemCreate,
+    user_id: Optional[int] = None,
+    commit: bool = True,
 ) -> ItemOut:
     location = await resolve_location_chain(session, workspace_id, data.area, data.container, data.bin)
 
@@ -246,7 +250,8 @@ async def create_item(
     if location is not None and user_id is not None:
         await record_recent_location(session, user_id, workspace_id, location.id)
 
-    await session.commit()
+    # A bulk import adds many items and commits once, so it's all or nothing.
+    await (session.commit() if commit else session.flush())
 
     return await to_item_out(session, item)
 

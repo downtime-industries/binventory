@@ -127,7 +127,10 @@ Binventory can also be driven by an MCP-compatible agent harness (Claude
 Desktop, Claude.ai, Open WebUI, ChatGPT's connector support, a custom
 harness, etc.) instead of - or alongside - the web UI. The API server
 serves this itself at `https://<your-domain>/mcp` - authenticate with a
-workspace-bound token from the workspace's "MCP Access" page. See the
+workspace-bound token from the workspace's "MCP Access" page. An agent can
+answer "where is my HDMI cable?" (`find_item`), record a whole shelf from a
+photo or a CSV (`bulk_import`), and move, check out or look through what's
+stored. See the
 "MCP Server" section in [GENERATION.md](GENERATION.md#mcp-server) for the
 tool list and details.
 
