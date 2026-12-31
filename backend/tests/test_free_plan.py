@@ -93,3 +93,9 @@ async def test_self_hosted_stays_unlimited(session):
         await workspaces.accept_invitation_as_new_user(session, invitation.token, "long-enough-1")
     effective = await entitlements.get_effective_entitlements(session, workspace_id)
     assert effective is entitlements.UNLIMITED
+
+
+async def test_admin_plan_names_say_free(session, workspace_id, other_workspace_id, hosted):
+    await _set_plan(session, other_workspace_id)
+    names = await entitlements.get_plan_names(session, [workspace_id, other_workspace_id])
+    assert names == {workspace_id: "free", other_workspace_id: "team"}

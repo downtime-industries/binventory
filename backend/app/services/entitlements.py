@@ -68,7 +68,7 @@ async def get_plan_names(session: AsyncSession, workspace_ids: list[int]) -> dic
         Entitlements.workspace_id.in_(workspace_ids)
     )
     assigned = {workspace_id: plan_name for workspace_id, plan_name in await session.execute(stmt)}
-    return {id: assigned.get(id, UNLIMITED.plan_name) for id in workspace_ids}
+    return {id: assigned.get(id, _without_a_plan().plan_name) for id in workspace_ids}
 
 
 async def set_entitlements(
