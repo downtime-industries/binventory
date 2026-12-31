@@ -102,6 +102,20 @@ const ItemDetailModal = () => {
               </div>
             )}
 
+            {item.training && (
+              <p className="break-words">
+                Only for people trained for{' '}
+                {isBorrower ? (
+                  item.training.name
+                ) : (
+                  <Link to="/training" className="link">
+                    {item.training.name}
+                  </Link>
+                )}
+                .
+              </p>
+            )}
+
             {taking === 'self' && <TakeForm item={item} onDone={() => setTaking(null)} />}
             {taking === 'lend' && <LendForm item={item} onDone={() => setTaking(null)} />}
             <LoansPanel item={item} />

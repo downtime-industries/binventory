@@ -11,6 +11,7 @@ from .location import ALLOWED_PARENT_TYPES, Location, LocationType
 from .mcp_credential import MCPCredential, MCPCredentialScope
 from .recent_location import RecentItemLocation
 from .tag import Tag, item_tags
+from .training import TrainedPerson, Training
 from .webhook import Webhook, WebhookDelivery
 from .workspace import Invitation, Membership, MembershipRole, User, Workspace
 
@@ -29,6 +30,8 @@ __all__ = [
     "ALLOWED_PARENT_TYPES",
     "Tag",
     "item_tags",
+    "TrainedPerson",
+    "Training",
     "Webhook",
     "WebhookDelivery",
     "Workspace",

@@ -74,6 +74,7 @@ async def test_someone_without_an_account_borrows_and_returns(client, session, h
     assert out == {
         "id": clamps.id, "name": "Clamps", "place": "Shop > Wall", "quantity": 5, "available": 0,
         "loans": [{"id": loan["id"], "quantity": 5, "borrower_name": "Sam", "due_on": due}],
+        "training": None,
     }
     assert (await client.get(path, headers=desk)).json() == out
 

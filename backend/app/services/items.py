@@ -6,9 +6,9 @@ from sqlalchemy.exc import OperationalError
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
-from ..models import Item, Loan, Location, LocationType, Tag, item_tags
-from ..schemas import InventoryStats, ItemCreate, ItemOut, ItemSort, ItemUpdate, TagRef
-from . import keyless, lending, webhooks
+from ..models import Item, Loan, Location, LocationType, Tag, Training, item_tags
+from ..schemas import InventoryStats, ItemCreate, ItemOut, ItemSort, ItemUpdate, TagRef, TrainingRef
+from . import keyless, lending, trainings, webhooks
 from .attachments import delete_files, list_attachments_for_item, to_attachment_out
 from .locations import (
     get_breadcrumb,
@@ -42,6 +42,7 @@ def _item_query(workspace_id: int):
             selectinload(Item.checked_out_from_location),
             selectinload(Item.tags),
             selectinload(Item.open_loans),
+            selectinload(Item.training),
         )
         .where(Item.workspace_id == workspace_id)
     )
@@ -115,6 +116,7 @@ async def to_item_out(session: AsyncSession, item: Item) -> ItemOut:
         checked_out_from=checked_out_from,
         loans=[lending.to_loan_out(loan) for loan in item.open_loans],
         available=_available(item, item.open_loans),
+        training=TrainingRef.model_validate(item.training) if item.training else None,
     )
 
 
@@ -272,6 +274,15 @@ def _texts(data: ItemCreate | ItemUpdate) -> dict:
     return {field: getattr(data, field) for field in fields}
 
 
+async def _training(session: AsyncSession, workspace_id: int, training_id: Optional[int]) -> Optional[Training]:
+    if not training_id:
+        return None
+    training = await trainings.get_training(session, workspace_id, training_id)
+    if training is None:
+        raise ItemError("That training doesn't exist any more")
+    return training
+
+
 async def create_item(
     session: AsyncSession,
     workspace_id: int,
@@ -280,13 +291,14 @@ async def create_item(
     commit: bool = True,
 ) -> ItemOut:
     await keyless.check_capacity(session, workspace_id, new_items=1, texts=_texts(data))
+    training = await _training(session, workspace_id, data.training_id)
     location = await resolve_location_chain(session, workspace_id, data.area, data.container, data.bin)
 
     tags = []
     for tag_name in data.tags or []:
         tags.append(await get_or_create_tag(session, workspace_id, tag_name))
 
-    # Passing location/tags in the constructor (rather than assigning after
+    # Passing location/tags/training in the constructor (rather than assigning after
     # flush) keeps those relationship attributes populated in-memory, so
     # to_item_out can read them straight away without an async lazy-load.
     item = Item(
@@ -303,6 +315,7 @@ async def create_item(
         purchase_date=data.purchase_date,
         warranty_until=data.warranty_until,
         tags=tags,
+        training=training,
     )
     session.add(item)
 
@@ -368,6 +381,8 @@ async def update_item(
         value = getattr(data, field)
         if value is not None:
             setattr(item, field, value or None)
+    if data.training_id is not None:
+        item.training = await _training(session, workspace_id, data.training_id or None)
 
     ended = None
     if moving:
@@ -420,6 +435,11 @@ async def check_out_item(
         raise ItemError("Item is already checked out" if loans else "There are none left to check out")
     if quantity is not None and quantity > available:
         raise ItemError(f"There {'is' if available == 1 else 'are'} only {available} left")
+
+    try:
+        await trainings.check(session, item.training, borrower)
+    except trainings.TrainingError as exc:
+        raise ItemError(str(exc))
 
     loan = lending.start_loan(session, item, borrower, due_on, quantity or available)
     _settle(item, [*loans, loan])

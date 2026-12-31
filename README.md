@@ -79,6 +79,7 @@ and local setup instructions.
 - Areas / containers / bins location hierarchy
 - Multi-user workspaces with invite links and roles
 - Lending: borrowers, a join link for them, due dates, and who has had what
+- Training limits: tools that only people marked as trained can borrow
 - Printable QR labels for places and items
 - Front desk mode: a shared tablet where people scan a tool and pick their name, no account needed
 - [API tokens and webhooks](SETUP.md#connecting-other-platforms) for connecting other platforms

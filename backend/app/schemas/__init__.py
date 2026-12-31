@@ -42,6 +42,7 @@ from .security import (
     TwoFactorSetup,
 )
 from .tag import TagRef, TagWithCount
+from .training import TrainedPersonOut, TrainingCandidate, TrainingName, TrainingOut, TrainingRef
 from .webhook import WebhookCreate, WebhookCreated, WebhookEvent, WebhookOut, WebhookTest
 from .workspace import (
     AcceptInviteRequest,
@@ -124,6 +125,11 @@ __all__ = [
     "LocationUpdate",
     "TagRef",
     "TagWithCount",
+    "TrainedPersonOut",
+    "TrainingCandidate",
+    "TrainingName",
+    "TrainingOut",
+    "TrainingRef",
     "MembershipOut",
     "WorkspaceRef",
     "InviteCreate",

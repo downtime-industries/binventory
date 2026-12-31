@@ -26,6 +26,7 @@ import ConnectPage from './pages/ConnectPage'
 import AccountPage from './pages/AccountPage'
 import BillingPage from './pages/BillingPage'
 import FrontDeskPage from './pages/FrontDeskPage'
+import TrainingPage from './pages/TrainingPage'
 import MembersPage from './pages/MembersPage'
 import MCPCredentialsPage from './pages/MCPCredentialsPage'
 
@@ -125,6 +126,7 @@ function App() {
         <Route path="report" element={<StaffRoute><ReportPage /></StaffRoute>} />
         <Route path="members" element={<StaffRoute><MembersPage /></StaffRoute>} />
         <Route path="front-desk" element={<StaffRoute><FrontDeskPage /></StaffRoute>} />
+        <Route path="training" element={<StaffRoute><TrainingPage /></StaffRoute>} />
         <Route path="mcp-access" element={<MCPCredentialsPage />} />
         <Route path="account" element={<AccountPage />} />
         <Route path="admin" element={<AdminRoute />} />

@@ -25,6 +25,7 @@ import {
   ShelfPictogram,
   TagPictogram,
   ThingPictogram,
+  TrainingPictogram,
 } from './Pictograms';
 import { MARKETING_URL } from '../../lib/marketing';
 import WorkspaceSwitcher from './WorkspaceSwitcher';
@@ -55,6 +56,7 @@ const useInventoryRows = () => (useRole().isBorrower ? BORROWER : INVENTORY);
 const WORKSPACE: Destination[] = [
   { to: '/members', label: 'members', icon: PeoplePictogram },
   { to: '/front-desk', label: 'front desk', icon: DeskPictogram },
+  { to: '/training', label: 'training', icon: TrainingPictogram },
   { to: '/mcp-access', label: 'agent access', icon: ChipPictogram },
 ];
 

@@ -294,6 +294,7 @@ async def get_location_detail(
             selectinload(Item.checked_out_from_location),
             selectinload(Item.tags),
             selectinload(Item.open_loans),
+            selectinload(Item.training),
         )
         .where(Item.workspace_id == workspace_id, Item.location_id.in_(descendant_ids))
         .order_by(Item.name)

@@ -148,6 +148,8 @@ export interface Item {
   // Who has some or all of it, and how many are left here.
   loans: Loan[];
   available: number;
+  // What people have to be trained for before they can take it.
+  training: { id: number; name: string } | null;
 }
 
 export interface Loan {
@@ -224,6 +226,8 @@ export interface ItemInput {
   purchase_date?: string | null;
   warranty_until?: string | null;
   tags?: string[];
+  // On an update, '' means none is needed.
+  training_id?: number | '' | null;
 }
 
 export interface AutofillStatus {
@@ -378,6 +382,19 @@ export interface Person {
   name: string;
 }
 
+// A member ("m1") or someone without an account ("p1").
+export interface TrainingCandidate {
+  key: string;
+  name: string;
+}
+
+export interface Training {
+  id: number;
+  name: string;
+  item_count: number;
+  people: (TrainingCandidate & { trained_at: string })[];
+}
+
 export interface Desk {
   id: number;
   name: string;
@@ -416,6 +433,7 @@ export interface DeskItem {
   quantity: number;
   available: number;
   loans: DeskLoan[];
+  training: string | null;
 }
 
 // Both null while it's off.

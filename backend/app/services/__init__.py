@@ -18,6 +18,7 @@ from . import (
     search,
     security,
     tags,
+    trainings,
     webhooks,
     workspaces,
 )
@@ -42,6 +43,7 @@ __all__ = [
     "search",
     "security",
     "tags",
+    "trainings",
     "webhooks",
     "workspaces",
 ]

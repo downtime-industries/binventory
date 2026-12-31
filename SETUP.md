@@ -151,6 +151,20 @@ back part of what they took. The rest stay in their place for others.
 QR labels can go on items as well as places. Print them from the items page or
 from an item. Scanning one opens the item, ready to check out or return.
 
+### Training
+
+To keep some tools for people who know how to use them, add a training on the
+training page, such as "laser cutter". Then edit each item that needs it and
+choose it there. Mark people as trained on the training page: members,
+borrowers, and names on the front desk list.
+
+- Nobody else can take those items, whether from the app, the front desk, the
+  API or an agent. Staff need it too, and so does anyone they lend to.
+- An item can need one training.
+- It ends when someone leaves the workspace or their name comes off the list.
+- Deleting a training lets anyone take the items that needed it.
+- At the front desk it runs on trust, as people pick their own name.
+
 ### Front desk
 
 For people without accounts, an owner can turn a shared tablet into a front
@@ -326,6 +340,15 @@ left. `checked_out_at` is only set once none are.
 - `GET /api/loans?status=open|overdue|returned|all&item_id=`: Who has, or had, what. Borrowers see only their own
 - `PATCH /api/loans/{id}`: Change when it's due - `{"due_on": "2026-01-31"}`, or `null` for no due date
 - `GET /api/lending`, `PUT /api/lending`: How long things are lent for - `{"loan_days": 14}`, or `null`. Only an owner can change it
+
+### Trainings
+An item's `training` is what people need before they can take it. Set it with
+`training_id` when adding or updating an item; `""` clears it.
+- `GET /api/trainings`: Each training, how many items need it and who has done it
+- `POST /api/trainings`, `PUT /api/trainings/{id}`: Add or rename one, by `name`
+- `DELETE /api/trainings/{id}`: Delete one. Anyone can then take the items that needed it
+- `GET /api/trainings/people`: Everyone who can be marked as trained, with a `key` each
+- `PUT /api/trainings/{id}/people/{key}`, `DELETE ...`: Mark someone as trained, or undo it
 
 ### Webhooks (owner only)
 - `GET /api/webhooks`: List them
