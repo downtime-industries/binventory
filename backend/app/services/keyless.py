@@ -232,7 +232,7 @@ def _add_event(session: AsyncSession, kind: str, workspace_id: int, client_name:
 # --- Caps ---
 
 
-async def _lock_workspace(session: AsyncSession, workspace_id: int) -> bool:
+async def lock_workspace(session: AsyncSession, workspace_id: int) -> bool:
     """Makes claiming, expiring and adding to one inventory take turns.
     Returns False if the workspace is gone. Held until commit or rollback."""
     if session.get_bind().dialect.name == "postgresql":
@@ -297,7 +297,7 @@ async def check_capacity(
         return
 
     # Without this, simultaneous calls would each see room for one more.
-    await _lock_workspace(session, workspace_id)
+    await lock_workspace(session, workspace_id)
     claim = await get_claim(session, workspace_id)
     if claim is None or claim.claimed_at is not None:
         return
@@ -358,7 +358,7 @@ async def claim_inventory(
 ) -> None:
     """Makes `user` the owner. Doing it again as the same user changes nothing."""
     workspace_id = claim.workspace_id
-    locked = await _lock_workspace(session, workspace_id)
+    locked = await lock_workspace(session, workspace_id)
     claim = await get_claim(session, workspace_id) if locked else None
     if claim is None:
         raise ClaimExpiredError("This inventory has expired and was deleted.")
@@ -386,7 +386,7 @@ async def claim_inventory(
 async def _expire(session: AsyncSession, workspace_id: int, client_name: Optional[str]) -> bool:
     """Deletes one workspace, re-checking everything once nobody else can
     change it. Its contents go with it through ON DELETE CASCADE."""
-    if not await _lock_workspace(session, workspace_id):
+    if not await lock_workspace(session, workspace_id):
         await session.rollback()
         return False
     stmt = (

@@ -5,10 +5,10 @@ from sqlalchemy import bindparam, delete, select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
-from ..models import ALLOWED_PARENT_TYPES, Item, Location, LocationType, RecentItemLocation
+from ..models import ALLOWED_PARENT_TYPES, Attachment, Item, Location, LocationType, RecentItemLocation
 from ..schemas import LocationBreadcrumb, LocationDetail, LocationRef, LocationSummary
 from . import keyless
-from .attachments import list_attachments_for_location, to_attachment_out
+from .attachments import delete_files, list_attachments_for_location, to_attachment_out
 
 CHILD_PREVIEW_LIMIT = 6
 RECENT_LOCATIONS_LIMIT = 5
@@ -370,6 +370,12 @@ async def delete_location(session: AsyncSession, workspace_id: int, location_id:
     location = await get_location(session, workspace_id, location_id)
     if location is None:
         return False
+    # The places inside it go too, along with their photos.
+    going = await get_descendant_ids(session, workspace_id, location_id)
+    photos = select(Attachment).where(
+        Attachment.workspace_id == workspace_id, Attachment.location_id.in_({location_id, *going})
+    )
+    await delete_files(list((await session.scalars(photos)).all()))
     await session.execute(
         delete(Location).where(Location.id == location_id, Location.workspace_id == workspace_id)
     )

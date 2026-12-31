@@ -1,4 +1,5 @@
 from . import (
+    account,
     admin,
     attachments,
     connected_apps,
@@ -14,6 +15,7 @@ from . import (
 )
 
 __all__ = [
+    "account",
     "admin",
     "attachments",
     "connected_apps",

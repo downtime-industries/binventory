@@ -9,7 +9,7 @@ from sqlalchemy.orm import selectinload
 from ..models import Item, Location, LocationType, Tag, item_tags
 from ..schemas import InventoryStats, ItemCreate, ItemOut, ItemSort, ItemUpdate, TagRef
 from . import keyless
-from .attachments import list_attachments_for_item, to_attachment_out
+from .attachments import delete_files, list_attachments_for_item, to_attachment_out
 from .locations import (
     get_breadcrumb,
     get_descendant_ids,
@@ -390,6 +390,7 @@ async def delete_item(session: AsyncSession, workspace_id: int, item_id: int) ->
     item = await _fetch_item(session, workspace_id, item_id)
     if item is None:
         return False
+    await delete_files(await list_attachments_for_item(session, workspace_id, item_id))
     await session.delete(item)
     await session.commit()
     return True

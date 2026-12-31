@@ -154,7 +154,9 @@ A database-only backup will restore items whose photos resolve to nothing.
 - `GET /api/auth/login`: GitHub OAuth login (optional, 404 unless `GITHUB_CLIENT_ID` and `GITHUB_CLIENT_SECRET` are set)
 - `GET /api/auth/callback`: GitHub OAuth callback
 
-- `GET /api/me`: The signed-in account - `{username, email, is_admin}`
+- `GET /api/me`: The signed-in account - `{username, email, is_admin, has_password}`
+- `GET /api/me/deletion`: What deleting the account would take with it - `{deleted, left, blocked}`
+- `POST /api/me/delete`: Delete the account for good - `{"password": "..."}`, or `{"username": "..."}` for an account without a password. Workspaces nobody else is in go with it. 409 if you're the only owner of a shared one
 
 ### Workspaces and members
 Every request to items/locations/tags is scoped to a workspace, resolved

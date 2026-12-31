@@ -184,6 +184,13 @@ export interface Me {
   username: string;
   email: string | null;
   is_admin: boolean;
+  has_password: boolean;
+}
+
+export interface AccountDeletionPreview {
+  deleted: { name: string; item_count: number; paid_plan: string | null }[];
+  left: string[];
+  blocked: string[];
 }
 
 export interface AdminOverview {

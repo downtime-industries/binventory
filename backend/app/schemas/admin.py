@@ -20,6 +20,8 @@ class MeOut(BaseModel):
     username: str
     email: Optional[str]
     is_admin: bool
+    # False for accounts that only sign in with GitHub.
+    has_password: bool
 
 
 class AdminDay(BaseModel):

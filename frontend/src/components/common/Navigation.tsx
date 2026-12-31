@@ -18,6 +18,7 @@ import {
   MorePictogram,
   OutPictogram,
   PeoplePictogram,
+  PersonPictogram,
   ShelfPictogram,
   TagPictogram,
   ThingPictogram,
@@ -109,6 +110,7 @@ const WorkspaceRows = () => {
 
 const SessionRows = () => (
   <>
+    <NavRow to="/account" label="account" icon={PersonPictogram} />
     <ThemeSwitch />
     <button onClick={() => authAPI.logout()} className={cx(rowClass, 'text-muted hover:text-ink')}>
       <LeavePictogram className="h-7 w-7 flex-none" aria-hidden />

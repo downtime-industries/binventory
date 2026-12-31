@@ -49,3 +49,13 @@ class S3StorageBackend(StorageBackend):
             # S3 DeleteObject is idempotent by design - no error on a
             # missing key, matching the StorageBackend contract already.
             await s3.delete_object(Bucket=self.bucket, Key=key)
+
+    async def delete_prefix(self, prefix: str) -> None:
+        if not prefix.strip("/") or not prefix.endswith("/"):
+            raise ValueError(f"Invalid storage prefix: {prefix!r}")
+        async with self._session.client("s3", **self._client_kwargs) as s3:
+            pages = s3.get_paginator("list_objects_v2").paginate(Bucket=self.bucket, Prefix=prefix)
+            async for page in pages:
+                # One at a time: not every S3-compatible store accepts the bulk call.
+                for found in page.get("Contents", []):
+                    await s3.delete_object(Bucket=self.bucket, Key=found["Key"])

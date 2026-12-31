@@ -45,6 +45,11 @@ const LoginPage = () => {
 
   return (
     <AuthLayout title="Sign in" description="Know what you own and where it lives.">
+      {location.search === '?deleted' && (
+        <p role="status" className="mb-6 rounded border border-green px-3 py-2 text-sm">
+          Your account is deleted.
+        </p>
+      )}
       <form onSubmit={handleSubmit} className="space-y-4">
         {error && <FormError>{error}</FormError>}
         <TextField

@@ -6,6 +6,8 @@ import jwt
 from authlib.integrations.starlette_client import OAuth
 from fastapi import APIRouter, Depends, HTTPException, Request, status
 from fastapi.security import OAuth2PasswordBearer
+from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession
 from starlette.config import Config
 from starlette.responses import RedirectResponse
 
@@ -18,7 +20,8 @@ from ..core.config import (
     JWT_ALGORITHM,
     SECRET_KEY,
 )
-from ..schemas import TokenData
+from ..database import get_session
+from ..models import User
 
 # Who the static API_TOKEN acts as.
 API_TOKEN_USERNAME = "api-token"
@@ -54,12 +57,28 @@ def create_access_token(data: dict, expires_delta: Optional[timedelta] = None) -
     return jwt.encode(to_encode, SECRET_KEY, algorithm=JWT_ALGORITHM)
 
 
-async def get_current_user(token: Optional[str] = Depends(oauth2_scheme)) -> str:
+def _account_stamp(user: User) -> str:
+    """Tells this account apart from a later one with the same name. The id
+    alone isn't enough, since SQLite can use one again."""
+    return f"{user.id}.{user.created_at.isoformat()}"
+
+
+def create_session_token(user: User) -> str:
+    return create_access_token(
+        data={"sub": user.username, "account": _account_stamp(user)},
+        expires_delta=timedelta(minutes=ACCESS_TOKEN_EXPIRE_MINUTES),
+    )
+
+
+async def get_current_user(
+    token: Optional[str] = Depends(oauth2_scheme), session: AsyncSession = Depends(get_session)
+) -> str:
     """Resolve the caller's identity from a bearer token.
 
     Accepts either a GitHub-issued JWT (from the web login flow) or the
     static API_TOKEN (for machine clients like the MCP server / a custom
-    harness that can't do an interactive OAuth redirect).
+    harness that can't do an interactive OAuth redirect). A JWT stops working
+    once its account is deleted, even if someone registers the name again.
     """
     credentials_exception = HTTPException(
         status_code=status.HTTP_401_UNAUTHORIZED,
@@ -76,14 +95,19 @@ async def get_current_user(token: Optional[str] = Depends(oauth2_scheme)) -> str
     try:
         payload = jwt.decode(token, SECRET_KEY, algorithms=[JWT_ALGORITHM])
         username: str = payload.get("sub")
-        if username is None:
-            raise credentials_exception
-        return TokenData(username=username).username
     except jwt.InvalidTokenError:
         raise credentials_exception
 
+    user = await session.scalar(select(User).where(User.username == username)) if username else None
+    # Tokens from before the stamp was added have none; they last a day.
+    if user is None or payload.get("account", _account_stamp(user)) != _account_stamp(user):
+        raise credentials_exception
+    return username
 
-async def get_current_user_optional(token: Optional[str] = Depends(oauth2_scheme)) -> Optional[str]:
+
+async def get_current_user_optional(
+    token: Optional[str] = Depends(oauth2_scheme), session: AsyncSession = Depends(get_session)
+) -> Optional[str]:
     """Like get_current_user, but returns None instead of raising when
     there's no (or an invalid) token - for endpoints that behave
     differently for logged-in vs anonymous callers rather than requiring
@@ -91,7 +115,7 @@ async def get_current_user_optional(token: Optional[str] = Depends(oauth2_scheme
     if not token:
         return None
     try:
-        return await get_current_user(token)
+        return await get_current_user(token, session)
     except HTTPException:
         return None
 
@@ -115,15 +139,15 @@ async def login(request: Request):
 
 
 @router.get("/callback")
-async def auth_callback(request: Request):
+async def auth_callback(request: Request, session: AsyncSession = Depends(get_session)):
     token = await oauth.github.authorize_access_token(request)
     user = await oauth.github.get("user", token=token)
     user_data = user.json()
 
-    access_token = create_access_token(
-        data={"sub": user_data["login"]},
-        expires_delta=timedelta(minutes=ACCESS_TOKEN_EXPIRE_MINUTES),
-    )
+    # Imported here because services import from this package.
+    from ..services.workspaces import get_or_create_user
+
+    access_token = create_session_token(await get_or_create_user(session, user_data["login"]))
 
     redirect_url = f"{FRONTEND_URL}/login?access_token={access_token}"
     return RedirectResponse(url=redirect_url)

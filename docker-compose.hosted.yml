@@ -37,6 +37,9 @@ services:
       # The free plan as advertised: 1 member, 2GB. Paid plans override these.
       - FREE_MAX_MEMBERS=${FREE_MAX_MEMBERS:-1}
       - FREE_STORAGE_QUOTA_BYTES=${FREE_STORAGE_QUOTA_BYTES:-2000000000}
+      # The billing site, over the shared network: deleting an account cancels
+      # its plan there. Unused unless BILLING_HANDOFF_SECRET is set.
+      - BILLING_INTERNAL_URL=${BILLING_INTERNAL_URL:-http://control-plane:8100}
       - KEYLESS_ENABLED=${KEYLESS_ENABLED:-false}
       # Passed through only when set; defaults are in backend/app/core/config.py.
       - KEYLESS_CLAIM_DAYS

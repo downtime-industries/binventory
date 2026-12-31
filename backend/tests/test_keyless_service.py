@@ -353,7 +353,7 @@ async def test_sweep_waits_for_a_claim_in_progress(session, new_session):
     await _make_expired(session, started.claim)
 
     async with new_session() as claiming, new_session() as sweeping:
-        assert await keyless._lock_workspace(claiming, ws)
+        assert await keyless.lock_workspace(claiming, ws)
         sweep = asyncio.create_task(keyless._expire(sweeping, ws, None))
         await asyncio.sleep(0.3)
         assert not sweep.done()

@@ -21,3 +21,9 @@ class StorageBackend(ABC):
     async def delete(self, key: str) -> None:
         """Idempotent - deleting a key that doesn't exist is not an error."""
         ...
+
+    @abstractmethod
+    async def delete_prefix(self, prefix: str) -> None:
+        """Deletes every key under `prefix`, which must end in "/" so that
+        workspaces/1/ can't also match workspaces/12/."""
+        ...

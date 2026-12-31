@@ -1,4 +1,5 @@
 import asyncio
+import shutil
 from pathlib import Path
 
 from .base import StorageBackend
@@ -42,3 +43,10 @@ class LocalStorageBackend(StorageBackend):
             await asyncio.to_thread(path.unlink)
         except FileNotFoundError:
             pass
+
+    async def delete_prefix(self, prefix: str) -> None:
+        path = self._path_for(prefix)
+        if not prefix.endswith("/") or path == self.base_dir:
+            raise ValueError(f"Invalid storage prefix: {prefix!r}")
+        if path.is_dir():
+            await asyncio.to_thread(shutil.rmtree, path)

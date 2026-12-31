@@ -159,6 +159,7 @@ async def test_me(client, session, admin):
         "username": ADMIN,
         "email": ADMIN,
         "is_admin": True,
+        "has_password": True,
     }
     assert (await client.get("/api/me", headers=_auth("bob@example.com"))).json()["is_admin"] is False
 

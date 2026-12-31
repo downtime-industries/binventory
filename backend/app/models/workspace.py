@@ -42,7 +42,9 @@ class User(Base):
     username: Mapped[str] = mapped_column(String, nullable=False, unique=True, index=True)
     email: Mapped[Optional[str]] = mapped_column(String, nullable=True, unique=True)
     password_hash: Mapped[Optional[str]] = mapped_column(String, nullable=True)
-    created_at: Mapped[datetime] = mapped_column(DateTime, server_default=func.now())
+    # Set here, not by the database: SQLite's clock only has whole seconds, and
+    # sign-ins use this to tell an account from a later one with the same name.
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow, server_default=func.now())
 
     memberships: Mapped[list["Membership"]] = relationship(
         back_populates="user", cascade="all, delete-orphan"

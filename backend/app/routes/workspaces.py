@@ -17,7 +17,12 @@ async def get_me(
     username: str = Depends(get_current_user),
 ):
     user = await services.workspaces.get_user_by_username(session, username)
-    return MeOut(username=username, email=user.email if user else None, is_admin=is_admin(user))
+    return MeOut(
+        username=username,
+        email=user.email if user else None,
+        is_admin=is_admin(user),
+        has_password=bool(user and user.password_hash),
+    )
 
 
 @router.get("/workspaces", response_model=list[MembershipOut])
