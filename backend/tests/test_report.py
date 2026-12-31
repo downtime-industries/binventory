@@ -10,7 +10,7 @@ import pytest
 from httpx import ASGITransport, AsyncClient
 from PIL import Image
 
-from app.auth.oauth import get_current_user
+from app.auth.oauth import get_caller
 from app.core import config
 from app.database import get_session
 from app.main import app
@@ -40,7 +40,7 @@ async def client(session, storage_backend):
         yield session
 
     app.dependency_overrides[get_session] = override_get_session
-    app.dependency_overrides[get_current_user] = lambda: "alice"
+    app.dependency_overrides[get_caller] = lambda: "alice"
     async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as ac:
         yield ac
     app.dependency_overrides.clear()

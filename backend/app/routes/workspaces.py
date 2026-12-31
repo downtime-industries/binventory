@@ -4,7 +4,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from .. import services
 from ..auth.admin import is_admin
 from ..auth.oauth import get_current_user
-from ..auth.workspace import get_current_workspace
+from ..auth.workspace import Access, get_access
 from ..database import get_session
 from ..schemas import EntitlementsOut, MembershipOut, MeOut
 
@@ -43,12 +43,12 @@ async def list_my_workspaces(
 @router.get("/entitlements", response_model=EntitlementsOut)
 async def get_my_entitlements(
     session: AsyncSession = Depends(get_session),
-    workspace_id: int = Depends(get_current_workspace),
+    access: Access = Depends(get_access),
 ):
     """What the current workspace is entitled to - always fully populated
     (unlimited defaults for self-hosted/unbilled workspaces), so the
     frontend never needs special-casing for "no plan assigned yet"."""
-    effective = await services.entitlements.get_effective_entitlements(session, workspace_id)
+    effective = await services.entitlements.get_effective_entitlements(session, access.workspace_id)
     return EntitlementsOut(
         plan_name=effective.plan_name,
         max_members=effective.max_members,

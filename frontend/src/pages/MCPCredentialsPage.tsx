@@ -1,9 +1,10 @@
 import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from 'react-query';
 import { mcpCredentialsAPI } from '../api/api';
-import { useWorkspace } from '../context/WorkspaceContext';
 import ConnectedApps from '../components/common/ConnectedApps';
 import CopyField from '../components/common/CopyField';
+import Webhooks from '../components/common/Webhooks';
+import { useRole } from '../hooks/useRole';
 import { Button, Card, CardHeader, ConfirmButton, EmptyState, ErrorState, Field, PageHeader, SkeletonRows, TextField } from '../components/ui';
 import { useToast } from '../context/ToastContext';
 import { errorMessage } from '../lib/errors';
@@ -11,9 +12,7 @@ import { formatAgo } from '../lib/format';
 import type { MCPCredentialScope } from '../types';
 
 const MCPCredentialsPage = () => {
-  const { memberships, workspaceId } = useWorkspace();
-  const currentMembership = memberships.find((m) => m.workspace.id === workspaceId);
-  const isOwner = currentMembership?.role === 'owner';
+  const { isOwner } = useRole();
 
   const showToast = useToast();
   const queryClient = useQueryClient();
@@ -70,14 +69,18 @@ const MCPCredentialsPage = () => {
     <>
       <PageHeader
         title="agent access"
-        description="Apps and tokens that can work with this workspace's inventory. Each one reaches only this workspace, and you can end its access at any time."
+        description="Apps, tokens and services that can work with this workspace's inventory. Each one reaches only this workspace, and you can end its access at any time."
       />
 
       <ConnectedApps />
 
       <Card className="mt-4">
         <CardHeader title="new token" />
-        <p className="px-5 pt-5 text-sm text-muted">For apps that can't sign in, such as scripts.</p>
+        <p className="px-5 pt-5 text-sm text-muted">
+          For scripts and other platforms that can't sign in. A token works with the MCP server at{' '}
+          <code className="break-all">{window.location.origin}/mcp</code> and the API at{' '}
+          <code className="break-all">{window.location.origin}/api</code>.
+        </p>
         <form onSubmit={handleCreate} className="flex flex-col gap-4 p-5 sm:flex-row sm:items-end">
           <div className="flex-1">
             <TextField
@@ -147,6 +150,8 @@ const MCPCredentialsPage = () => {
           </ul>
         )}
       </Card>
+
+      <Webhooks />
     </>
   );
 };

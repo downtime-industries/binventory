@@ -9,7 +9,7 @@ dependency that sits in front of every route resolves the right workspace
 import pytest
 from httpx import ASGITransport, AsyncClient
 
-from app.auth.oauth import get_current_user
+from app.auth.oauth import get_caller
 from app.database import get_session
 from app.main import app
 from app.models import Membership, MembershipRole, User, Workspace
@@ -30,7 +30,7 @@ async def client(session):
 
 
 def _login_as(username: str) -> None:
-    app.dependency_overrides[get_current_user] = lambda: username
+    app.dependency_overrides[get_caller] = lambda: username
 
 
 @pytest.fixture

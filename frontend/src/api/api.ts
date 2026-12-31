@@ -16,12 +16,15 @@ import type {
   InventoryStats,
   Item,
   ItemCheckIn,
+  ItemCheckOut,
   ItemInput,
   ItemSort,
   LocationBreadcrumb,
   LocationDetail,
   LocationSummary,
   LocationType,
+  LoanList,
+  LoanStatus,
   MCPCredential,
   MCPCredentialCreated,
   MCPCredentialScope,
@@ -29,15 +32,22 @@ import type {
   Member,
   MembershipRole,
   Membership,
+  Person,
   SearchResult,
   TagDetail,
   TagWithCount,
   TwoFactorSetup,
+  Desk,
+  DeskCreated,
+  JoinLink,
+  LabelItem,
   LabelOptions,
   LabelSettings,
   LabelTarget,
   ReportOptions,
   ReportSummary,
+  Webhook,
+  WebhookEvent,
 } from '../types';
 
 const API_URL = import.meta.env.VITE_API_URL || '/api';
@@ -233,14 +243,130 @@ export const itemsAPI = {
     return response.data;
   },
 
-  checkOutItem: async (id: number): Promise<Item> => {
-    const response = await api.post(`/items/${id}/check-out`);
+  checkOutItem: async (id: number, data: ItemCheckOut = {}): Promise<Item> => {
+    const response = await api.post(`/items/${id}/check-out`, data);
     return response.data;
   },
 
   checkInItem: async (id: number, data: ItemCheckIn = {}): Promise<Item> => {
     const response = await api.post(`/items/${id}/check-in`, data);
     return response.data;
+  },
+};
+
+export interface LoansQuery {
+  status?: LoanStatus;
+  item_id?: number;
+  skip?: number;
+  limit?: number;
+}
+
+// Lending API - who has what, and for how long
+export const lendingAPI = {
+  listLoans: async (params: LoansQuery = {}): Promise<LoanList> => {
+    const response = await api.get('/loans', { params });
+    return response.data;
+  },
+
+  changeDueDate: async (loanId: number, dueOn: string | null): Promise<void> => {
+    await api.patch(`/loans/${loanId}`, { due_on: dueOn });
+  },
+
+  getLoanDays: async (): Promise<number | null> => {
+    const response = await api.get('/lending');
+    return response.data.loan_days;
+  },
+
+  setLoanDays: async (days: number | null): Promise<number | null> => {
+    const response = await api.put('/lending', { loan_days: days });
+    return response.data.loan_days;
+  },
+};
+
+// The one link anyone can use to become a borrower. Changing it is for owners.
+export const joinLinkAPI = {
+  get: async (): Promise<JoinLink> => {
+    const response = await api.get('/join-link');
+    return response.data;
+  },
+
+  renew: async (): Promise<JoinLink> => {
+    const response = await api.post('/join-link');
+    return response.data;
+  },
+
+  turnOff: async (): Promise<JoinLink> => {
+    const response = await api.delete('/join-link');
+    return response.data;
+  },
+
+  preview: async (token: string): Promise<{ workspace_name: string | null }> => {
+    const response = await api.get(`/join/${encodeURIComponent(token)}`);
+    return response.data;
+  },
+
+  // Signs them in too, and says which workspace they joined.
+  join: async (token: string, data: { name: string; email?: string; password?: string }): Promise<number> => {
+    const response = await api.post<TokenResponse & { workspace_id: number }>(`/join/${encodeURIComponent(token)}`, data);
+    localStorage.setItem('token', response.data.access_token);
+    return response.data.workspace_id;
+  },
+};
+
+// Front desk tablets (workspace owner only). What a tablet itself uses is in
+// desk.ts.
+export const desksAPI = {
+  list: async (): Promise<Desk[]> => {
+    const response = await api.get('/desks');
+    return response.data;
+  },
+
+  create: async (name: string): Promise<DeskCreated> => {
+    const response = await api.post('/desks', { name });
+    return response.data;
+  },
+
+  remove: async (id: number): Promise<void> => {
+    await api.delete(`/desks/${id}`);
+  },
+};
+
+// People who borrow without an account.
+export const peopleAPI = {
+  list: async (): Promise<Person[]> => {
+    const response = await api.get('/people');
+    return response.data;
+  },
+
+  add: async (name: string): Promise<Person> => {
+    const response = await api.post('/people', { name });
+    return response.data;
+  },
+
+  remove: async (id: number): Promise<void> => {
+    await api.delete(`/people/${id}`);
+  },
+};
+
+// Webhooks API (workspace owner only)
+export const webhooksAPI = {
+  list: async (): Promise<Webhook[]> => {
+    const response = await api.get('/webhooks');
+    return response.data;
+  },
+
+  create: async (url: string, events: WebhookEvent[]): Promise<Webhook & { secret: string }> => {
+    const response = await api.post('/webhooks', { url, events });
+    return response.data;
+  },
+
+  test: async (id: number): Promise<{ ok: boolean; error: string | null }> => {
+    const response = await api.post(`/webhooks/${id}/test`);
+    return response.data;
+  },
+
+  remove: async (id: number): Promise<void> => {
+    await api.delete(`/webhooks/${id}`);
   },
 };
 
@@ -290,6 +416,16 @@ export const labelsAPI = {
 
   open: async (locationId: number): Promise<LabelTarget> => {
     const response = await api.get(`/labels/${locationId}`);
+    return response.data;
+  },
+
+  listItems: async (): Promise<LabelItem[]> => {
+    const response = await api.get('/labels/items');
+    return response.data;
+  },
+
+  openItem: async (itemId: number): Promise<{ id: number; workspace_id: number }> => {
+    const response = await api.get(`/labels/items/${itemId}`);
     return response.data;
   },
 };
@@ -368,6 +504,11 @@ export const membersAPI = {
     return response.data;
   },
 
+  update: async (userId: number, data: { name?: string; role?: MembershipRole }): Promise<Member> => {
+    const response = await api.patch(`/members/${userId}`, data);
+    return response.data;
+  },
+
   remove: async (userId: number): Promise<{ message: string }> => {
     const response = await api.delete(`/members/${userId}`);
     return response.data;
@@ -386,8 +527,8 @@ export const invitationsAPI = {
     return response.data;
   },
 
-  accept: async (token: string, password?: string): Promise<void> => {
-    const response = await api.post<TokenResponse>(`/invitations/${token}/accept`, { password });
+  accept: async (token: string, name: string, password?: string): Promise<void> => {
+    const response = await api.post<TokenResponse>(`/invitations/${token}/accept`, { name, password });
     storeToken(response.data.access_token);
   },
 };

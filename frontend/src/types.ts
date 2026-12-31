@@ -5,7 +5,7 @@ export interface Workspace {
   name: string;
 }
 
-export type MembershipRole = 'owner' | 'member';
+export type MembershipRole = 'owner' | 'member' | 'borrower';
 
 export interface Membership {
   workspace: Workspace;
@@ -16,6 +16,8 @@ export interface Member {
   user_id: number;
   username: string;
   email: string | null;
+  // What they're called here, if they or the owner said.
+  name: string | null;
   role: MembershipRole;
 }
 
@@ -143,12 +145,67 @@ export interface Item {
   // The area/container/bin the item was pulled from when checked out - null
   // whenever the item isn't currently checked out.
   checked_out_from: LocationBreadcrumb | null;
+  // Who has some or all of it, and how many are left here.
+  loans: Loan[];
+  available: number;
+}
+
+export interface Loan {
+  id: number;
+  // Null once the item is deleted.
+  item_id: number | null;
+  item_name: string;
+  quantity: number;
+  borrower_user_id: number | null;
+  borrower_name: string | null;
+  taken_at: string;
+  due_on: string | null; // YYYY-MM-DD
+  returned_at: string | null;
+  overdue: boolean;
+  mine: boolean;
+}
+
+export interface LoanList {
+  loans: Loan[];
+  total: number;
+}
+
+export type LoanStatus = 'open' | 'overdue' | 'returned' | 'all';
+
+export type WebhookEvent =
+  | 'item.created'
+  | 'item.updated'
+  | 'item.deleted'
+  | 'item.checked_out'
+  | 'item.returned'
+  | 'item.overdue';
+
+export interface Webhook {
+  id: number;
+  url: string;
+  events: WebhookEvent[];
+  created_at: string;
+  last_success_at: string | null;
+  last_error: string | null;
+  last_error_at: string | null;
+}
+
+export interface ItemCheckOut {
+  // Left out, it's whoever is signed in.
+  borrower?: string;
+  // Left out, it's all that are left.
+  quantity?: number;
+  // Left out, it follows the workspace's usual length. Null is no due date.
+  due_on?: string | null;
 }
 
 export interface ItemCheckIn {
   area?: string | null;
   container?: string | null;
   bin?: string | null;
+  // Whose is back, when there's more than one loan, and how many.
+  loan_id?: number;
+  quantity?: number;
 }
 
 export interface ItemInput {
@@ -302,10 +359,69 @@ export interface LabelSettings {
 }
 
 export interface LabelOptions {
-  location_ids: number[];
+  location_ids?: number[];
+  item_ids?: number[];
   sheet: string;
   skip: number;
   outlines: boolean;
+}
+
+export interface LabelItem {
+  id: number;
+  name: string;
+  inside: string;
+}
+
+// Someone who borrows without an account.
+export interface Person {
+  id: number;
+  name: string;
+}
+
+export interface Desk {
+  id: number;
+  name: string;
+  created_at: string;
+  last_used_at: string | null;
+}
+
+// The link and its code are only shown once.
+export interface DeskCreated extends Desk {
+  url: string;
+  qr: string;
+}
+
+// What a front desk tablet gets to see.
+export interface DeskInfo {
+  name: string;
+  workspace_name: string | null;
+}
+
+export interface DeskPerson {
+  key: string;
+  name: string;
+}
+
+export interface DeskLoan {
+  id: number;
+  quantity: number;
+  borrower_name: string | null;
+  due_on: string | null;
+}
+
+export interface DeskItem {
+  id: number;
+  name: string;
+  place: string;
+  quantity: number;
+  available: number;
+  loans: DeskLoan[];
+}
+
+// Both null while it's off.
+export interface JoinLink {
+  url: string | null;
+  qr: string | null;
 }
 
 export interface LabelTarget {

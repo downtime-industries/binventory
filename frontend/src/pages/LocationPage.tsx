@@ -5,6 +5,7 @@ import StorageKey, { DotScale, itemsPerDot, KeyGrid } from '../components/locati
 import { ButtonLink, Card, CardHeader, EmptyState, ErrorState, PageHeader, Readouts, SkeletonRows } from '../components/ui';
 import { useLocationById } from '../hooks/useLocationDetail';
 import { useLocations } from '../hooks/useLocations';
+import { useRole } from '../hooks/useRole';
 import { formatNumber } from '../lib/format';
 import { breadcrumbRefs, locationPath, useOverlayLinks } from '../lib/links';
 import type { LocationType } from '../types';
@@ -20,6 +21,7 @@ const LocationPage = () => {
   // The detail response only previews the first few children.
   const { data: children } = useLocations({ parent_id: locationId }, !!locationId);
   const { newItemLink } = useOverlayLinks();
+  const { isBorrower } = useRole();
 
   if (isError || !locationId) {
     return (
@@ -47,7 +49,8 @@ const LocationPage = () => {
             .map((ref) => ({ label: ref.name, to: locationPath(ref) })),
         ]}
         action={
-          data && (
+          data &&
+          !isBorrower && (
             <div className="flex flex-wrap gap-3">
               <ButtonLink to={`/labels?for=${data.id}`}>{data.children_total ? 'print QR labels' : 'print QR label'}</ButtonLink>
               {addHere('outline')}
@@ -88,8 +91,8 @@ const LocationPage = () => {
         isError={false}
         onRetry={() => refetch()}
         empty={
-          <EmptyState title="Nothing stored here" action={addHere('primary')}>
-            Items you put here will be listed with everything else about them.
+          <EmptyState title="Nothing stored here" action={!isBorrower && addHere('primary')}>
+            {isBorrower ? 'It may all be checked out.' : 'Items you put here will be listed with everything else about them.'}
           </EmptyState>
         }
       />

@@ -6,7 +6,7 @@ test_internal_routes.py.
 import pytest
 from httpx import ASGITransport, AsyncClient
 
-from app.auth.oauth import get_current_user
+from app.auth.oauth import get_caller
 from app.database import get_session
 from app.main import app
 from app.services import entitlements as entitlements_service
@@ -25,7 +25,7 @@ async def client(session):
 
 
 def _login_as(username: str) -> None:
-    app.dependency_overrides[get_current_user] = lambda: username
+    app.dependency_overrides[get_caller] = lambda: username
 
 
 async def test_get_entitlements_defaults_to_unlimited(client, workspace_id):

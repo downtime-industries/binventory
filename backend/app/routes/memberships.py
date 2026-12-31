@@ -8,12 +8,14 @@ from ..auth.oauth import create_session_token, get_current_user, get_current_use
 from ..auth.workspace import get_current_workspace, require_owner
 from ..core.config import FRONTEND_URL
 from ..database import get_session
+from ..models import Membership
 from ..schemas import (
     AcceptInviteRequest,
     InvitationPreview,
     InviteCreate,
     InviteOut,
     MemberOut,
+    MemberUpdate,
     Token,
 )
 from ..services.entitlements import EntitlementLimitError
@@ -22,16 +24,42 @@ from ..services.workspaces import AuthError
 router = APIRouter()
 
 
+def _to_member_out(membership: Membership) -> MemberOut:
+    user = membership.user
+    return MemberOut(
+        user_id=user.id, username=user.username, email=user.email, name=membership.name, role=membership.role
+    )
+
+
 @router.get("/members", response_model=list[MemberOut])
 async def list_members(
     session: AsyncSession = Depends(get_session),
     workspace_id: int = Depends(get_current_workspace),
+    # A person, not a token: this is everyone's email address.
+    _: str = Depends(get_current_user),
 ):
     memberships = await services.workspaces.list_members(session, workspace_id)
-    return [
-        MemberOut(user_id=m.user_id, username=m.user.username, email=m.user.email, role=m.role)
-        for m in memberships
-    ]
+    return [_to_member_out(m) for m in memberships]
+
+
+@router.patch("/members/{user_id}", response_model=MemberOut)
+async def update_member(
+    user_id: int,
+    data: MemberUpdate,
+    session: AsyncSession = Depends(get_session),
+    workspace_id: int = Depends(require_owner),
+):
+    try:
+        membership = await services.workspaces.update_member(
+            session, workspace_id, user_id, name=data.name, role=data.role
+        )
+    except AuthError as exc:
+        raise HTTPException(status_code=400, detail=str(exc))
+    except EntitlementLimitError as exc:
+        raise HTTPException(status_code=402, detail=str(exc))
+    if membership is None:
+        raise HTTPException(status_code=404, detail="Member not found")
+    return _to_member_out(membership)
 
 
 @router.delete("/members/{user_id}")
@@ -108,13 +136,13 @@ async def accept_invitation(
         if username is not None:
             # Already logged in - just attach this account to the workspace.
             user = await services.workspaces.get_or_create_user(session, username)
-            await services.workspaces.accept_invitation_as_current_user(session, token, user)
+            await services.workspaces.accept_invitation_as_current_user(session, token, user, data.name)
         else:
             if not data.password:
                 raise HTTPException(
                     status_code=400, detail="Log in first, or provide a password to create an account"
                 )
-            user = await services.workspaces.accept_invitation_as_new_user(session, token, data.password)
+            user = await services.workspaces.accept_invitation_as_new_user(session, token, data.password, data.name)
     except AuthError as exc:
         raise HTTPException(status_code=400, detail=str(exc))
     except EntitlementLimitError as exc:

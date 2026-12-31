@@ -9,8 +9,10 @@ import TagBadge from '../components/common/TagBadge';
 import { ButtonLink, Card, CardHeader, EmptyState, ErrorState, PageHeader, Readouts, SkeletonRows } from '../components/ui';
 import { useWorkspace } from '../context/WorkspaceContext';
 import { useCheckedOutItems, useItems, useStats } from '../hooks/useItems';
+import { useRole } from '../hooks/useRole';
 import { useLocations } from '../hooks/useLocations';
 import { useTags } from '../hooks/useTags';
+import { counted, dueLabel, isOverdue, openLoans } from '../lib/loans';
 import { formatAgo, formatNumber, formatWholeMoney, plural } from '../lib/format';
 import { useOverlayLinks } from '../lib/links';
 
@@ -22,10 +24,12 @@ const DashboardPage = () => {
   const { search } = useLocation();
   const { workspaceId, memberships } = useWorkspace();
   const { itemLink, newItemLink } = useOverlayLinks();
+  const { isBorrower } = useRole();
   const stats = useStats();
   const locations = useLocations();
   const recent = useItems({ limit: RECENT_LIMIT });
   const checkedOut = useCheckedOutItems();
+  const out = checkedOut.data && openLoans(checkedOut.data, isBorrower);
   const tags = useTags();
 
   // The item list used to live at "/", so old filtered links still land here.
@@ -39,7 +43,7 @@ const DashboardPage = () => {
     memberships.length > 1 ? memberships.find((m) => m.workspace.id === workspaceId)?.workspace.name : undefined;
   const s = stats.data;
 
-  if (s?.item_count === 0) {
+  if (s?.item_count === 0 && !isBorrower) {
     return (
       <>
         <PageHeader title="dashboard" description={workspaceName} />
@@ -79,14 +83,18 @@ const DashboardPage = () => {
           readouts={[
             { label: 'items', value: s && formatNumber(s.item_count), to: '/items' },
             { label: 'units', value: s && formatNumber(s.total_quantity) },
+            ...(isBorrower
+              ? []
+              : [
+                  {
+                    label: 'value',
+                    value: s && formatWholeMoney(s.total_value),
+                    hint: 'quantity × cost each',
+                    to: '/items?sort=value',
+                  },
+                ]),
             {
-              label: 'value',
-              value: s && formatWholeMoney(s.total_value),
-              hint: 'quantity × cost each',
-              to: '/items?sort=value',
-            },
-            {
-              label: 'checked out',
+              label: isBorrower ? 'borrowed' : 'checked out',
               value: s && formatNumber(s.checked_out_count),
               lit: !!s?.checked_out_count,
               to: '/checked-out',
@@ -121,32 +129,39 @@ const DashboardPage = () => {
         <div className="grid min-w-0 items-start gap-4 md:grid-cols-2 xl:grid-cols-1">
           <Card tone="green">
             <CardHeader
-              title="checked out"
+              title={isBorrower ? 'borrowed' : 'checked out'}
               action={
-                (checkedOut.data?.length ?? 0) > OUT_LIMIT && (
+                (out?.length ?? 0) > OUT_LIMIT && (
                   <Link to="/checked-out" className="link text-sm">
-                    all {checkedOut.data?.length}
+                    all {out?.length}
                   </Link>
                 )
               }
             />
             {checkedOut.isError ? (
               <ErrorState what="checked-out items" onRetry={() => checkedOut.refetch()} />
-            ) : !checkedOut.data ? (
+            ) : !out ? (
               <SkeletonRows rows={2} />
-            ) : checkedOut.data.length === 0 ? (
-              <p className="px-5 py-4 text-sm text-muted">Everything is where it belongs.</p>
+            ) : out.length === 0 ? (
+              <p className="px-5 py-4 text-sm text-muted">{isBorrower ? "You haven't borrowed anything." : 'Everything is where it belongs.'}</p>
             ) : (
               <ul className="divide-y">
-                {checkedOut.data.slice(0, OUT_LIMIT).map((item) => (
-                  <li key={item.id} className="relative flex items-center gap-3 px-5 py-3 hover:bg-raised">
+                {out.slice(0, OUT_LIMIT).map(({ item, loan }) => (
+                  <li key={loan.id} className="relative flex items-center gap-3 px-5 py-3 hover:bg-raised">
                     <div className="min-w-0 flex-1">
                       <Link to={itemLink(item.id)} className="line-clamp-2 break-words after:absolute after:inset-0">
-                        {item.name}
+                        {counted(loan, item.name)}
                       </Link>
-                      <p className="text-label text-muted">{item.checked_out_at && `taken ${formatAgo(item.checked_out_at)}`}</p>
+                      <p className="break-words text-label text-muted">
+                        {!isBorrower && loan.borrower_name && `${loan.borrower_name}, `}
+                        {isOverdue(loan) ? (
+                          <span className="text-danger">{dueLabel(loan)}</span>
+                        ) : (
+                          dueLabel(loan) ?? `taken ${formatAgo(loan.taken_at)}`
+                        )}
+                      </p>
                     </div>
-                    <CheckInButton item={item} />
+                    <CheckInButton itemId={item.id} loan={loan} />
                   </li>
                 ))}
               </ul>

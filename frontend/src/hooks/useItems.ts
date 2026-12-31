@@ -1,6 +1,6 @@
 import { useQuery, useMutation, useQueryClient, QueryClient } from 'react-query';
 import { attachmentsAPI, itemsAPI, ItemsQuery } from '../api/api';
-import type { ItemCheckIn, ItemInput } from '../types';
+import type { ItemCheckIn, ItemCheckOut, ItemInput } from '../types';
 
 // Any change to an item can move counts on places, tags and the dashboard
 // (and saving one can create new places and tags), so every inventory
@@ -10,6 +10,7 @@ const INVENTORY_KEYS = [
   'item',
   'stats',
   'checked-out-items',
+  'loans',
   'recent-locations',
   'locations',
   'location',
@@ -72,7 +73,8 @@ export const useDeleteItem = () => {
 };
 
 // Unassigns an item from its place because it's being taken to use
-export const useCheckOutItem = () => useInventoryMutation((id: number) => itemsAPI.checkOutItem(id));
+export const useCheckOutItem = () =>
+  useInventoryMutation(({ id, data }: { id: number; data?: ItemCheckOut }) => itemsAPI.checkOutItem(id, data));
 
 // Returns an item to storage
 export const useCheckInItem = () =>

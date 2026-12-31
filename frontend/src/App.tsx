@@ -2,6 +2,7 @@ import { lazy, Suspense } from 'react'
 import { Routes, Route, Navigate, Link, useLocation } from 'react-router-dom'
 import MainLayout from './layouts/MainLayout'
 import { useWorkspace } from './context/WorkspaceContext'
+import { useRole } from './hooks/useRole'
 import { useMe } from './hooks/useMe'
 
 // Pages
@@ -19,15 +20,20 @@ import NotFoundPage from './pages/NotFoundPage'
 import LoginPage from './pages/LoginPage'
 import RegisterPage from './pages/RegisterPage'
 import InviteAcceptPage from './pages/InviteAcceptPage'
+import JoinPage from './pages/JoinPage'
 import ClaimPage from './pages/ClaimPage'
 import ConnectPage from './pages/ConnectPage'
 import AccountPage from './pages/AccountPage'
 import BillingPage from './pages/BillingPage'
+import FrontDeskPage from './pages/FrontDeskPage'
 import MembersPage from './pages/MembersPage'
 import MCPCredentialsPage from './pages/MCPCredentialsPage'
 
 // Only the site's operator can open this, so nobody else downloads it.
 const AdminPage = lazy(() => import('./pages/AdminPage'))
+
+// Only a tablet needs the part that reads QR codes from a camera.
+const DeskPage = lazy(() => import('./pages/DeskPage'));
 
 const AdminRoute = () => {
   const { data: me, isLoading } = useMe();
@@ -39,6 +45,9 @@ const AdminRoute = () => {
     </Suspense>
   );
 };
+
+// Pages a borrower has no use for; the server refuses them there anyway.
+const StaffRoute = ({ children }: { children: JSX.Element }) => (useRole().isBorrower ? <NotFoundPage /> : children);
 
 // Route protection component
 const ProtectedRoute = ({ children }: { children: JSX.Element }) => {
@@ -90,8 +99,11 @@ function App() {
       <Route path="/login" element={<LoginPage />} />
       <Route path="/register" element={<RegisterPage />} />
       <Route path="/invite/:token" element={<InviteAcceptPage />} />
+      <Route path="/join/:token" element={<JoinPage />} />
       <Route path="/claim/:token" element={<ClaimPage />} />
-      <Route path="/p/:id" element={<ScanPage />} />
+      <Route path="/p/:id" element={<ScanPage kind="place" />} />
+      <Route path="/i/:id" element={<ScanPage kind="item" />} />
+      <Route path="/desk" element={<Suspense fallback={null}><DeskPage /></Suspense>} />
       <Route path="/connect" element={<ConnectPage />} />
       <Route path="/billing" element={<BillingPage />} />
 
@@ -109,9 +121,10 @@ function App() {
         <Route path="containers/:id" element={<LocationPage />} />
         <Route path="bins/:id" element={<LocationPage />} />
         <Route path="checked-out" element={<CheckedOutPage />} />
-        <Route path="labels" element={<LabelsPage />} />
-        <Route path="report" element={<ReportPage />} />
-        <Route path="members" element={<MembersPage />} />
+        <Route path="labels" element={<StaffRoute><LabelsPage /></StaffRoute>} />
+        <Route path="report" element={<StaffRoute><ReportPage /></StaffRoute>} />
+        <Route path="members" element={<StaffRoute><MembersPage /></StaffRoute>} />
+        <Route path="front-desk" element={<StaffRoute><FrontDeskPage /></StaffRoute>} />
         <Route path="mcp-access" element={<MCPCredentialsPage />} />
         <Route path="account" element={<AccountPage />} />
         <Route path="admin" element={<AdminRoute />} />

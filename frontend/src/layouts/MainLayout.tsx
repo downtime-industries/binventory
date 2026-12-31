@@ -6,10 +6,12 @@ import SearchBar from '../components/common/SearchBar';
 import ItemDetailModal from '../components/items/ItemDetailModal';
 import NewItemModal from '../components/items/NewItemModal';
 import { ButtonLink } from '../components/ui';
+import { useRole } from '../hooks/useRole';
 import { useOverlayLinks } from '../lib/links';
 
 const MainLayout = () => {
   const { newItemLink } = useOverlayLinks();
+  const { isBorrower } = useRole();
 
   return (
     <div className="flex min-h-screen">
@@ -20,9 +22,11 @@ const MainLayout = () => {
             <Logo />
           </Link>
           <SearchBar />
-          <ButtonLink to={newItemLink()} variant="primary" icon={PlusIcon} className="hidden md:inline-flex">
-            add item
-          </ButtonLink>
+          {!isBorrower && (
+            <ButtonLink to={newItemLink()} variant="primary" icon={PlusIcon} className="hidden md:inline-flex">
+              add item
+            </ButtonLink>
+          )}
         </header>
         <main className="mx-auto w-full max-w-[1400px] flex-1 px-4 pb-28 pt-6 md:px-8 md:pb-12 md:pt-8">
           <Outlet />
@@ -30,7 +34,7 @@ const MainLayout = () => {
       </div>
       <TabBar />
       <ItemDetailModal />
-      <NewItemModal />
+      {!isBorrower && <NewItemModal />}
     </div>
   );
 };

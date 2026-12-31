@@ -55,7 +55,7 @@ Binventory started as a single-user, single-workspace tool. It's since grown
 multi-user support without giving up the zero-config self-hosted experience:
 
 - **Workspaces and invites**: every account belongs to one or more
-  workspaces, with shareable invite links and owner/member roles
+  workspaces, with shareable invite links and owner, member or borrower roles
 - **Password login** (with GitHub OAuth still available as an optional
   second method), backed by argon2 password hashing
 - **Photos**: attach images to items or locations, stored locally by default
@@ -78,6 +78,10 @@ and local setup instructions.
 - Inventory item tracking with name, description, location, quantity, and tags
 - Areas / containers / bins location hierarchy
 - Multi-user workspaces with invite links and roles
+- Lending: borrowers, a join link for them, due dates, and who has had what
+- Printable QR labels for places and items
+- Front desk mode: a shared tablet where people scan a tool and pick their name, no account needed
+- [API tokens and webhooks](SETUP.md#connecting-other-platforms) for connecting other platforms
 - Full-text search, including across tags and locations
 - Photo attachments on items and locations
 - Dashboard with totals, a storage board and what's checked out

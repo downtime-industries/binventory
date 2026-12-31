@@ -47,7 +47,12 @@ async def get_tag_detail(session: AsyncSession, workspace_id: int, name: str) ->
 
     items_stmt = (
         select(Item)
-        .options(selectinload(Item.location), selectinload(Item.tags))
+        .options(
+            selectinload(Item.location),
+            selectinload(Item.checked_out_from_location),
+            selectinload(Item.tags),
+            selectinload(Item.open_loans),
+        )
         .join(item_tags, item_tags.c.item_id == Item.id)
         .where(item_tags.c.tag_id == tag.id, Item.workspace_id == workspace_id)
         .order_by(Item.name)

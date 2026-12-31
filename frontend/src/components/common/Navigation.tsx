@@ -4,6 +4,7 @@ import { PlusIcon } from '@heroicons/react/24/outline';
 import { authAPI } from '../../api/api';
 import { useTheme } from '../../context/ThemeContext';
 import { useStats } from '../../hooks/useItems';
+import { useRole } from '../../hooks/useRole';
 import { useMe } from '../../hooks/useMe';
 import { cx } from '../../lib/cx';
 import { useOverlayLinks } from '../../lib/links';
@@ -11,6 +12,7 @@ import Modal from '../ui/Modal';
 import Logo from './Logo';
 import {
   CardPictogram,
+  DeskPictogram,
   ChipPictogram,
   DisplayPictogram,
   GaugePictogram,
@@ -44,8 +46,15 @@ const INVENTORY: Destination[] = [
   { to: '/report', label: 'insurance report', icon: ReportPictogram },
 ];
 
+const BORROWER: Destination[] = INVENTORY.filter(({ to }) => to !== '/report').map((destination) =>
+  destination.to === '/checked-out' ? { ...destination, label: 'borrowed' } : destination
+);
+
+const useInventoryRows = () => (useRole().isBorrower ? BORROWER : INVENTORY);
+
 const WORKSPACE: Destination[] = [
   { to: '/members', label: 'members', icon: PeoplePictogram },
+  { to: '/front-desk', label: 'front desk', icon: DeskPictogram },
   { to: '/mcp-access', label: 'agent access', icon: ChipPictogram },
 ];
 
@@ -99,12 +108,13 @@ const ThemeSwitch = () => {
 
 const WorkspaceRows = () => {
   const { data: me } = useMe();
+  const { isBorrower } = useRole();
   return (
     <>
-      {WORKSPACE.map((destination) => (
+      {WORKSPACE.filter(({ to }) => !isBorrower || to === '/mcp-access').map((destination) => (
         <NavRow key={destination.to} {...destination} />
       ))}
-      {MARKETING_URL && <NavRow to="/billing" label="billing" icon={CardPictogram} />}
+      {MARKETING_URL && !isBorrower && <NavRow to="/billing" label="billing" icon={CardPictogram} />}
       {me?.is_admin && <NavRow to="/admin" label="admin" icon={GaugePictogram} />}
     </>
   );
@@ -123,13 +133,14 @@ const SessionRows = () => (
 
 export const Sidebar = () => {
   const { data: stats } = useStats();
+  const rows = useInventoryRows();
   return (
     <aside className="sticky top-0 hidden h-screen w-60 flex-none flex-col overflow-y-auto border-r px-3 py-5 md:flex">
       <Link to="/" className="px-3">
         <Logo />
       </Link>
       <nav aria-label="Main" className="mt-8 space-y-0.5">
-        {INVENTORY.map((destination) => (
+        {rows.map((destination) => (
           <NavRow
             key={destination.to}
             {...destination}
@@ -155,6 +166,8 @@ const tabClass = 'flex min-h-[56px] flex-1 flex-col items-center justify-center 
 export const TabBar = () => {
   const [isMoreOpen, setIsMoreOpen] = useState(false);
   const { newItemLink } = useOverlayLinks();
+  const { isBorrower } = useRole();
+  const rows = useInventoryRows();
   const { pathname } = useLocation();
 
   useEffect(() => setIsMoreOpen(false), [pathname]);
@@ -177,13 +190,15 @@ export const TabBar = () => {
         aria-label="Main"
         className="fixed inset-x-0 bottom-0 z-40 flex border-t bg-bg pb-[env(safe-area-inset-bottom)] md:hidden"
       >
-        {INVENTORY.slice(0, 2).map(tab)}
-        <Link to={newItemLink()} aria-label="Add item" className={tabClass}>
-          <span className="flex cap h-10 w-10 items-center justify-center rounded bg-green text-black [--side:var(--green-side)]">
-            <PlusIcon className="h-5 w-5" aria-hidden />
-          </span>
-        </Link>
-        {tab(INVENTORY[2])}
+        {rows.slice(0, 2).map(tab)}
+        {!isBorrower && (
+          <Link to={newItemLink()} aria-label="Add item" className={tabClass}>
+            <span className="flex cap h-10 w-10 items-center justify-center rounded bg-green text-black [--side:var(--green-side)]">
+              <PlusIcon className="h-5 w-5" aria-hidden />
+            </span>
+          </Link>
+        )}
+        {tab(rows[2])}
         <button onClick={() => setIsMoreOpen(true)} className={cx(tabClass, 'text-muted')}>
           <MorePictogram className="h-6 w-6" aria-hidden />
           more
@@ -192,7 +207,7 @@ export const TabBar = () => {
 
       <Modal open={isMoreOpen} onClose={() => setIsMoreOpen(false)} title="more">
         <div className="space-y-0.5 p-2">
-          {INVENTORY.slice(3).map((destination) => (
+          {rows.slice(3).map((destination) => (
             <NavRow key={destination.to} {...destination} />
           ))}
           <WorkspaceRows />

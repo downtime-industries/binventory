@@ -133,6 +133,88 @@ AUTOFILL_AI_MODEL=
 Without a model, only what the shop labels for search engines is filled in.
 The link goes to Firecrawl, and the page's text goes to the model you chose.
 
+## Lending
+
+Invite people as borrowers on the members page. A borrower can browse, check
+things out and return them, and can't see costs, serial numbers or who has
+what. Owners and members can lend an item to a borrower or to any name. An
+owner sets how long things are lent for at the bottom of the checked out page.
+
+Instead of inviting borrowers one by one, an owner can make one link for all
+of them on the members page, with a QR code to put on the wall. Anyone who
+opens it can join, only ever as a borrower. Replace it or turn it off there;
+people who already joined stay until you remove them.
+
+When there are several of something, people can take some of them and bring
+back part of what they took. The rest stay in their place for others.
+
+QR labels can go on items as well as places. Print them from the items page or
+from an item. Scanning one opens the item, ready to check out or return.
+
+### Front desk
+
+For people without accounts, an owner can turn a shared tablet into a front
+desk. On the front desk page, set up a tablet and open its link there. People
+scan a tool's label with the tablet's camera or a handheld scanner, or find it
+by name. Then they pick their own name, or add it.
+
+- The tablet can only lend and return. Nobody is signed in on it. Turn it off
+  from the front desk page if it's lost.
+- Anyone at the tablet can see the names on the list and who has what, and can
+  pick any name. It never shows costs, serial numbers or email addresses.
+- The camera needs `https://`. A handheld scanner works without it.
+- To keep the tablet on this page, use Guided Access on an iPad or app pinning
+  on Android.
+
+## Connecting other platforms
+
+Create a token on the agent access page (owners only). It opens one workspace,
+through the MCP server and through the items, tags, locations and lending
+endpoints listed under [API Endpoints](#api-endpoints):
+```
+curl -H "Authorization: Bearer bvmcp_..." https://<your-domain>/api/items
+```
+A read-only token can't change anything, and no token can reach members,
+invitations or other tokens. Each may make 300 requests a minute; change that
+with `API_REQUESTS_PER_MINUTE`.
+
+### Webhooks
+
+To hear about changes instead of asking, add a webhook on the same page. Each
+message is a JSON `POST`:
+```
+{
+  "id": "evt_...",
+  "event": "item.checked_out",
+  "created_at": "2026-01-31T12:00:00Z",
+  "workspace_id": 1,
+  "data": {"item": {...}, "loan": {...}}
+}
+```
+The events are `item.created`, `item.updated`, `item.deleted`,
+`item.checked_out`, `item.returned` and `item.overdue`. The page's test button
+sends `ping`.
+
+Answer with any 2xx status within 10 seconds. Otherwise it's tried again up to
+five times over about 15 hours. A message can arrive twice, with the same `id`.
+
+To check that a message is genuine, compare the `Binventory-Signature` header
+(`t=<time>,v1=<signature>`) with your own signature, made with the secret shown
+when you added the webhook:
+```python
+import hashlib, hmac, time
+
+def is_genuine(secret: str, header: str, body: bytes) -> bool:
+    parts = dict(part.split("=", 1) for part in header.split(","))
+    expected = hmac.new(secret.encode(), parts["t"].encode() + b"." + body, hashlib.sha256).hexdigest()
+    return hmac.compare_digest(expected, parts["v1"]) and abs(time.time() - int(parts["t"])) < 300
+```
+
+Webhooks only go to public `https://` addresses. If you self-host and want to
+reach something on your own network, such as Home Assistant, set
+`WEBHOOK_ALLOW_PRIVATE=true`. Every owner on the server can then reach your
+network, so leave it off if you host other people.
+
 ## Admin page
 
 `/admin` shows who has signed up and how much each workspace stores, as counts
@@ -198,7 +280,9 @@ A database-only backup will restore items whose photos resolve to nothing.
 
 ### Labels
 - `GET /api/labels`: The sticker sheets on offer, and the address the codes lead to (from `FRONTEND_URL`)
-- `POST /api/labels`: QR labels as a PDF - `{"location_ids": [1, 2], "sheet": "avery-5163", "skip": 0, "outlines": false}`
+- `POST /api/labels`: QR labels as a PDF - `{"location_ids": [1, 2], "item_ids": [3], "sheet": "avery-5163", "skip": 0, "outlines": false}`
+- `GET /api/labels/items`: Every item there could be a label for
+- `GET /api/labels/items/{item_id}`: What a scanned item label opens - `{id, workspace_id}`
 - `GET /api/labels/{location_id}`: What a scanned label opens, in any of the caller's workspaces - `{id, type, workspace_id}`
 
 ### Workspaces and members
@@ -208,10 +292,18 @@ than one; omit it if you only have one):
 - `GET /api/workspaces`: List the current user's workspace memberships
 - `GET /api/entitlements`: The current workspace's plan/limits (unlimited defaults if no plan has been assigned)
 - `GET /api/members`: List the current workspace's members
+- `PATCH /api/members/{user_id}`: Change a member's `name` or `role` (`owner`, `member` or `borrower`; owner only)
 - `DELETE /api/members/{user_id}`: Remove a member (workspace owner only)
 - `POST /api/invitations`: Create a shareable invite link (owner only) - returns `invite_url`
 - `GET /api/invitations/{token}`: Preview an invitation (public, no auth)
 - `POST /api/invitations/{token}/accept`: Accept an invitation - creates an account (pass `password`) if not already logged in, otherwise just joins the current account
+- `GET /api/join-link`: The link for borrowers and its `qr` code, both null while it's off (owner only)
+- `POST /api/join-link`: Turn it on, or replace it (owner only)
+- `DELETE /api/join-link`: Turn it off (owner only)
+- `GET /api/join/{token}`: What the link is for (public, no auth)
+- `POST /api/join/{token}`: Join as a borrower - `{"name": "..."}`, plus `email` and `password` to create an account if not already logged in
+- `GET /api/people`, `POST /api/people`, `DELETE /api/people/{id}`: People who borrow without an account, by `name`
+- `GET /api/desks`, `POST /api/desks`, `DELETE /api/desks/{id}`: Front desk tablets. Adding one returns its link once (owner only)
 - `POST /api/mcp-credentials`: Create a workspace-bound MCP bearer token (owner only) - `{"name": "...", "scope": "read_only"|"read_write"}`, returns the raw `token` once
 - `GET /api/mcp-credentials`: List this workspace's MCP credentials (owner only) - never returns the raw token again
 - `DELETE /api/mcp-credentials/{id}`: Revoke an MCP credential immediately (owner only)
@@ -224,7 +316,22 @@ than one; omit it if you only have one):
 - `GET /api/items/{item_id}`: Get a specific item
 - `PUT /api/items/{item_id}`: Update an item
 - `DELETE /api/items/{item_id}`: Delete an item
+- `POST /api/items/{item_id}/check-out`: Take an item out. Optional: `{"borrower": "...", "due_on": "2026-01-31", "quantity": 2}`. Without `quantity`, it's all that are left
+- `POST /api/items/{item_id}/check-in`: Put it back where it came from, or in the `area`, `container` or `bin` given. `quantity` returns only some, and `loan_id` says whose when more than one loan is open
 - `GET /api/search/autocomplete`: Autocomplete search results
+
+### Lending
+An item's `loans` lists who has some of it and `available` is how many are
+left. `checked_out_at` is only set once none are.
+- `GET /api/loans?status=open|overdue|returned|all&item_id=`: Who has, or had, what. Borrowers see only their own
+- `PATCH /api/loans/{id}`: Change when it's due - `{"due_on": "2026-01-31"}`, or `null` for no due date
+- `GET /api/lending`, `PUT /api/lending`: How long things are lent for - `{"loan_days": 14}`, or `null`. Only an owner can change it
+
+### Webhooks (owner only)
+- `GET /api/webhooks`: List them
+- `POST /api/webhooks`: Add one - `{"url": "https://...", "events": ["item.checked_out"]}`, returns its `secret` once
+- `POST /api/webhooks/{id}/test`: Send a test message now - `{ok, error}`
+- `DELETE /api/webhooks/{id}`: Remove one
 
 ### Autofill
 

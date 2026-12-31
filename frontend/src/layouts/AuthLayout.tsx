@@ -27,7 +27,7 @@ const AuthLayout = ({ title, description, children }: { title: string; descripti
     <div className="flex min-w-0 flex-col px-5 py-6 sm:px-10">
       <Logo />
       <main className="mx-auto flex w-full max-w-sm flex-1 flex-col justify-center py-12">
-        <h1 className="text-page font-light">{title}</h1>
+        <h1 className="break-words text-page font-light">{title}</h1>
         {description && <p className="mt-2 text-muted">{description}</p>}
         <div className="mt-8">{children}</div>
       </main>

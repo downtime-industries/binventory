@@ -8,7 +8,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from ..models import Invitation, Item, Membership, MembershipRole, User, Workspace
 from ..schemas import AccountDeletionPreview, DeletedWorkspace
-from . import attachments, billing, entitlements, keyless
+from . import attachments, billing, entitlements, keyless, lending
 
 logger = logging.getLogger(__name__)
 
@@ -131,6 +131,7 @@ async def delete_account(session: AsyncSession, user: User) -> None:
         await session.execute(delete(Workspace).where(Workspace.id.in_(plan.delete)).execution_options(**bulk))
         if email:
             await session.execute(delete(Invitation).where(Invitation.email == email).execution_options(**bulk))
+        await lending.forget_borrower(session, user_id)
         await session.execute(delete(User).where(User.id == user_id).execution_options(**bulk))
         await session.commit()
     except BaseException:

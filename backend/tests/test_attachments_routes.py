@@ -6,7 +6,7 @@ and the actual byte-streaming response.
 import pytest
 from httpx import ASGITransport, AsyncClient
 
-from app.auth.oauth import get_current_user
+from app.auth.oauth import get_caller
 from app.database import get_session
 from app.main import app
 from app.services import entitlements as entitlements_service
@@ -19,7 +19,7 @@ async def client(session, storage_backend):
         yield session
 
     app.dependency_overrides[get_session] = override_get_session
-    app.dependency_overrides[get_current_user] = lambda: "alice"
+    app.dependency_overrides[get_caller] = lambda: "alice"
     transport = ASGITransport(app=app)
     async with AsyncClient(transport=transport, base_url="http://test") as ac:
         yield ac
@@ -113,7 +113,7 @@ async def test_attachment_content_requires_auth(client, workspace_id):
     )
     attachment_id = upload_resp.json()["id"]
 
-    app.dependency_overrides.pop(get_current_user, None)
+    app.dependency_overrides.pop(get_caller, None)
     resp = await client.get(f"/api/attachments/{attachment_id}/content")
     assert resp.status_code == 401
 
@@ -147,7 +147,7 @@ async def test_cross_workspace_attachment_access_404s(client, session, workspace
     session.add(Membership(user_id=bob.id, workspace_id=other_workspace_id, role=MembershipRole.owner))
     await session.commit()
 
-    app.dependency_overrides[get_current_user] = lambda: "bob"
+    app.dependency_overrides[get_caller] = lambda: "bob"
     resp = await client.get(
         f"/api/attachments/{attachment_id}/content", headers={"X-Workspace-Id": str(other_workspace_id)}
     )

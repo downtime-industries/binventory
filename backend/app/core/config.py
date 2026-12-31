@@ -105,6 +105,14 @@ KEYLESS_CREATIONS_PER_IP_PER_HOUR = _int_env("KEYLESS_CREATIONS_PER_IP_PER_HOUR"
 KEYLESS_CREATIONS_PER_HOUR = _int_env("KEYLESS_CREATIONS_PER_HOUR", 100)
 KEYLESS_MAX_UNCLAIMED = _int_env("KEYLESS_MAX_UNCLAIMED", 500)
 
+# Webhooks only go to public https addresses, so that nobody can aim this
+# server at its own network. Self-hosting, turn this on to reach things at
+# home, such as Home Assistant or n8n.
+WEBHOOK_ALLOW_PRIVATE = os.environ.get("WEBHOOK_ALLOW_PRIVATE", "").strip().lower() in ("1", "true", "yes")
+
+# How often one token may call the REST API.
+API_REQUESTS_PER_MINUTE = _int_env("API_REQUESTS_PER_MINUTE", 300)
+
 # Who may open the site-wide admin page, as comma-separated account emails.
 # Empty by default, which means nobody.
 ADMIN_EMAILS = frozenset(

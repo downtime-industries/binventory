@@ -2,18 +2,20 @@ import StorageBoard, { boardKeys } from '../components/locations/StorageBoard';
 import { DotScale, itemsPerDot } from '../components/locations/StorageKey';
 import { ButtonLink, Card, CardHeader, EmptyState, ErrorState, PageHeader, Readouts, SkeletonRows } from '../components/ui';
 import { useLocations } from '../hooks/useLocations';
+import { useRole } from '../hooks/useRole';
 import { formatNumber } from '../lib/format';
 import type { LocationType } from '../types';
 
 const PlacesPage = () => {
   const { data, isError, refetch } = useLocations();
+  const { isBorrower } = useRole();
   const count = (type: LocationType) => data && formatNumber(data.filter((l) => l.type === type).length);
 
   return (
     <>
       <PageHeader
         title="places"
-        action={!!data?.length && <ButtonLink to="/labels">print QR labels</ButtonLink>}
+        action={!!data?.length && !isBorrower && <ButtonLink to="/labels">print QR labels</ButtonLink>}
       />
       <Readouts
         tone="blue"

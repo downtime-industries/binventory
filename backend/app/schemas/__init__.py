@@ -3,13 +3,27 @@ from .admin import AdminOverview, AdminUserList, AdminWorkspaceList, MeOut
 from .attachment import AttachmentOut
 from .auth import BillingTokenOut, LoginRequest, RegisterRequest, Token
 from .autofill import AutofillPhoto, AutofillRequest, AutofillResult, AutofillStatus
-from .label import LabelRequest, LabelSettings, LabelSheet, LabelTarget
+from .label import ItemLabelTarget, LabelItem, LabelRequest, LabelSettings, LabelSheet, LabelTarget
 from .report import ReportRequest, ReportSummary
 from .claim import ClaimOut, ClaimPreview, ClaimRequest
 from .connected_app import ConnectApproval, ConnectedAppOut, ConnectReply, ConnectRequestOut
+from .desk import (
+    DeskCheckIn,
+    DeskCheckOut,
+    DeskCreate,
+    DeskCreated,
+    DeskInfo,
+    DeskItem,
+    DeskLoan,
+    DeskOut,
+    DeskPerson,
+    PersonCreate,
+    PersonOut,
+)
 from .detail import LocationDetail, TagDetail
 from .entitlement import EntitlementsOut, EntitlementsSet
 from .item import InventoryStats, ItemCheckIn, ItemCreate, ItemOut, ItemSort, ItemUpdate, SearchResult
+from .loan import ItemCheckOut, LendingSettings, LoanList, LoanOut, LoanStatus, LoanUpdate
 from .location import (
     LocationBreadcrumb,
     LocationCreate,
@@ -28,17 +42,34 @@ from .security import (
     TwoFactorSetup,
 )
 from .tag import TagRef, TagWithCount
+from .webhook import WebhookCreate, WebhookCreated, WebhookEvent, WebhookOut, WebhookTest
 from .workspace import (
     AcceptInviteRequest,
     InviteCreate,
     InviteOut,
     InvitationPreview,
+    JoinLink,
+    JoinPreview,
+    JoinReply,
+    JoinRequest,
     MemberOut,
+    MemberUpdate,
     MembershipOut,
     WorkspaceRef,
 )
 
 __all__ = [
+    "DeskCheckIn",
+    "DeskCheckOut",
+    "DeskCreate",
+    "DeskCreated",
+    "DeskInfo",
+    "DeskItem",
+    "DeskLoan",
+    "DeskOut",
+    "DeskPerson",
+    "PersonCreate",
+    "PersonOut",
     "AdminOverview",
     "AdminUserList",
     "AdminWorkspaceList",
@@ -70,6 +101,8 @@ __all__ = [
     "LabelSettings",
     "LabelSheet",
     "LabelTarget",
+    "LabelItem",
+    "ItemLabelTarget",
     "Token",
     "RegisterRequest",
     "LoginRequest",
@@ -96,8 +129,24 @@ __all__ = [
     "InviteCreate",
     "InviteOut",
     "InvitationPreview",
+    "JoinLink",
+    "JoinPreview",
+    "JoinReply",
+    "JoinRequest",
     "AcceptInviteRequest",
     "MemberOut",
+    "MemberUpdate",
+    "ItemCheckOut",
+    "LendingSettings",
+    "LoanList",
+    "LoanOut",
+    "LoanStatus",
+    "LoanUpdate",
+    "WebhookCreate",
+    "WebhookCreated",
+    "WebhookEvent",
+    "WebhookOut",
+    "WebhookTest",
     "MCPCredentialCreate",
     "MCPCredentialCreated",
     "MCPCredentialOut",

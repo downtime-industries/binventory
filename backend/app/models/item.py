@@ -28,6 +28,8 @@ class Item(Base):
     serial_number: Mapped[Optional[str]] = mapped_column(String, nullable=True)
     purchase_date: Mapped[Optional[date]] = mapped_column(Date, nullable=True)
     warranty_until: Mapped[Optional[date]] = mapped_column(Date, nullable=True)
+    # Set once every one of these is lent out. While some are still here the
+    # item stays in its place, and only its loans say who has the rest.
     # Checked-out items have location_id cleared (they're "in use", not in
     # any bin) - checked_out_from_location_id remembers where they were
     # pulled from so check-in can default to putting them back there without
@@ -46,5 +48,8 @@ class Item(Base):
     )
     checked_out_from_location: Mapped[Optional["Location"]] = relationship(  # noqa: F821
         foreign_keys=[checked_out_from_location_id]
+    )
+    open_loans: Mapped[list["Loan"]] = relationship(  # noqa: F821
+        primaryjoin="and_(Loan.item_id == Item.id, Loan.returned_at.is_(None))", order_by="Loan.id", viewonly=True
     )
     tags: Mapped[list["Tag"]] = relationship(secondary=item_tags, back_populates="items")  # noqa: F821

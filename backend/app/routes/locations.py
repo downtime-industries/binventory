@@ -4,10 +4,11 @@ from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from .. import services
-from ..auth.workspace import get_current_workspace
+from ..auth.workspace import Access, get_access, get_current_workspace
 from ..database import get_session
 from ..schemas import LocationCreate, LocationDetail, LocationSummary, LocationType, LocationUpdate
 from ..services.locations import LocationError
+from .viewing import show_items
 
 router = APIRouter()
 
@@ -18,10 +19,10 @@ async def list_locations(
     parent_id: Optional[int] = None,
     search: Optional[str] = None,
     session: AsyncSession = Depends(get_session),
-    workspace_id: int = Depends(get_current_workspace),
+    access: Access = Depends(get_access),
 ):
     return await services.locations.list_locations(
-        session, workspace_id, type=type, parent_id=parent_id, search=search
+        session, access.workspace_id, type=type, parent_id=parent_id, search=search
     )
 
 
@@ -44,11 +45,12 @@ async def create_location(
 async def get_location_detail(
     location_id: int,
     session: AsyncSession = Depends(get_session),
-    workspace_id: int = Depends(get_current_workspace),
+    access: Access = Depends(get_access),
 ):
-    detail = await services.locations.get_location_detail(session, workspace_id, location_id)
+    detail = await services.locations.get_location_detail(session, access.workspace_id, location_id)
     if detail is None:
         raise HTTPException(status_code=404, detail="Location not found")
+    detail.items = show_items(detail.items, access)
     return detail
 
 

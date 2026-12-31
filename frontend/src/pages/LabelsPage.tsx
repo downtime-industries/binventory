@@ -2,7 +2,7 @@ import { FormEvent, ReactNode, useMemo, useState } from 'react';
 import { useMutation, useQuery } from 'react-query';
 import { useSearchParams } from 'react-router-dom';
 import { labelsAPI } from '../api/api';
-import { Button, Card, CardHeader, EmptyState, ErrorState, Field, PageHeader, SkeletonRows, TextField } from '../components/ui';
+import { Button, ButtonLink, Card, CardHeader, EmptyState, ErrorState, Field, PageHeader, SkeletonRows, TextField } from '../components/ui';
 import { useLocations } from '../hooks/useLocations';
 import { FormError } from '../layouts/AuthLayout';
 import { downloadFile } from '../lib/download';
@@ -12,9 +12,16 @@ import type { LabelOptions, LabelSettings, LocationSummary } from '../types';
 
 const MAX_LABELS = 1000;
 
+type Kind = 'places' | 'items';
+
+// Something a label can be printed for.
 interface Row {
-  place: LocationSummary;
+  id: number;
+  name: string;
   depth: number;
+  inside?: string;
+  // Rooms rarely want a sticker.
+  isRoom?: boolean;
 }
 
 // Each place followed by what's inside it, with "Bin 2" before "Bin 10".
@@ -26,9 +33,9 @@ const inOrder = (places: LocationSummary[]): Row[] => {
   const add = (parent: number | null, depth: number) => {
     const here = inside.get(parent) ?? [];
     here.sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true }));
-    for (const place of here) {
-      rows.push({ place, depth });
-      add(place.id, depth + 1);
+    for (const { id, name, type } of here) {
+      rows.push({ id, name, depth, isRoom: type === 'area' });
+      add(id, depth + 1);
     }
   };
   add(null, 0);
@@ -36,23 +43,37 @@ const inOrder = (places: LocationSummary[]): Row[] => {
 };
 
 const withEverythingInside = (rows: Row[], id: number) => {
-  const start = rows.findIndex((row) => row.place.id === id);
+  const start = rows.findIndex((row) => row.id === id);
   if (start < 0) return [];
   const end = rows.findIndex((row, i) => i > start && row.depth <= rows[start].depth);
   return rows.slice(start, end < 0 ? undefined : end);
 };
 
-const ids = (rows: Row[]) => new Set(rows.map((row) => row.place.id));
+const ids = (rows: Row[]) => new Set(rows.map((row) => row.id));
 
 const INDENT = ['', 'pl-7', 'pl-14'];
+const SHOWN = 300;
 
-const LabelsForm = ({ rows, settings, startWith }: { rows: Row[]; settings: LabelSettings; startWith?: number }) => {
-  // Rooms rarely want a sticker, so by default it's what's in them.
-  const storage = rows.filter((row) => row.place.type !== 'area');
+interface LabelsFormProps {
+  kind: Kind;
+  rows: Row[];
+  settings: LabelSettings;
+  startWith?: number;
+}
+
+const LabelsForm = ({ kind, rows, settings, startWith }: LabelsFormProps) => {
+  const storage = rows.filter((row) => !row.isRoom);
   const [chosen, setChosen] = useState(() => {
     const asked = startWith ? withEverythingInside(rows, startWith) : [];
-    return ids(asked.length ? asked : storage);
+    if (asked.length) return ids(asked);
+    // Every bin may well want one. Every item rarely does.
+    return kind === 'places' ? ids(storage) : new Set<number>();
   });
+  const [filter, setFilter] = useState('');
+  const words = filter.trim().toLowerCase();
+  const matching = words
+    ? rows.filter((row) => `${row.name} ${row.inside ?? ''}`.toLowerCase().includes(words))
+    : rows;
   const [sheetId, setSheetId] = useState('avery-5163');
   const [used, setUsed] = useState('');
   const [outlines, setOutlines] = useState(false);
@@ -60,7 +81,7 @@ const LabelsForm = ({ rows, settings, startWith }: { rows: Row[]; settings: Labe
 
   const sheet = settings.sheets.find((s) => s.id === sheetId) ?? settings.sheets[0];
   const skip = Math.min(Math.max(Math.trunc(Number(used)) || 0, 0), sheet.per_sheet - 1);
-  const wanted = rows.filter((row) => chosen.has(row.place.id)).map((row) => row.place.id);
+  const wanted = rows.filter((row) => chosen.has(row.id)).map((row) => row.id);
   const sheets = Math.ceil((wanted.length + skip) / sheet.per_sheet);
   const tooMany = wanted.length > MAX_LABELS;
 
@@ -77,40 +98,61 @@ const LabelsForm = ({ rows, settings, startWith }: { rows: Row[]; settings: Labe
   const handleSubmit = (e: FormEvent) => {
     e.preventDefault();
     mutate(
-      { location_ids: wanted, sheet: sheet.id, skip, outlines },
+      { [kind === 'items' ? 'item_ids' : 'location_ids']: wanted, sheet: sheet.id, skip, outlines },
       { onSuccess: (pdf) => downloadFile(pdf, 'binventory-labels.pdf') }
     );
   };
 
   return (
     <form onSubmit={handleSubmit} className="grid items-start gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
-      <Card tone="blue">
-        <CardHeader title="places" />
+      <Card tone={kind === 'items' ? 'green' : 'blue'}>
+        <CardHeader title={kind} />
+        {kind === 'items' && (
+          <div className="border-b px-5 py-4">
+            <TextField
+              id="label-filter"
+              label="find by name or place"
+              type="search"
+              autoComplete="off"
+              value={filter}
+              onChange={(e) => setFilter(e.target.value)}
+            />
+          </div>
+        )}
         <div className="flex flex-wrap gap-2 border-b px-3 py-2">
-          <Button variant="ghost" onClick={() => choose(ids(storage))}>
-            containers and bins
-          </Button>
-          <Button variant="ghost" onClick={() => choose(ids(rows))}>
-            all
+          {kind === 'places' && (
+            <Button variant="ghost" onClick={() => choose(ids(storage))}>
+              containers and bins
+            </Button>
+          )}
+          <Button variant="ghost" onClick={() => choose(new Set([...(words ? chosen : []), ...ids(matching)]))}>
+            {words ? 'add all of these' : 'all'}
           </Button>
           <Button variant="ghost" onClick={() => choose(new Set())}>
             none
           </Button>
         </div>
         <ul className="max-h-[60vh] overflow-y-auto px-5 py-2">
-          {rows.map(({ place, depth }) => (
-            <li key={place.id} className={INDENT[depth]}>
+          {matching.slice(0, SHOWN).map((row) => (
+            <li key={row.id} className={INDENT[row.depth]}>
               <label className="flex min-h-[40px] cursor-pointer items-center gap-3">
                 <input
                   type="checkbox"
                   className="h-4 w-4 flex-none"
-                  checked={chosen.has(place.id)}
-                  onChange={() => toggle(place.id)}
+                  checked={chosen.has(row.id)}
+                  onChange={() => toggle(row.id)}
                 />
-                <span className="min-w-0 break-words">{place.name}</span>
+                <span className="min-w-0 break-words">
+                  {row.name}
+                  {row.inside && <span className="text-sm text-muted">, {row.inside}</span>}
+                </span>
               </label>
             </li>
           ))}
+          {matching.length > SHOWN && (
+            <li className="py-2 text-sm text-muted">and {plural(matching.length - SHOWN, 'more item')}. Search to narrow it down.</li>
+          )}
+          {!matching.length && <li className="py-2 text-sm text-muted">Nothing matches.</li>}
         </ul>
       </Card>
 
@@ -182,7 +224,7 @@ const LabelsForm = ({ rows, settings, startWith }: { rows: Row[]; settings: Labe
                 ? 'Downloaded. Scan one with your phone before you stick them all on.'
                 : wanted.length
                   ? `${plural(wanted.length, 'label')} on ${plural(sheets, 'sheet')}`
-                  : 'Choose at least one place.'}
+                  : `Choose at least one ${kind === 'items' ? 'item' : 'place'}.`}
           </p>
         </div>
         {error && !isLoading && (
@@ -197,18 +239,27 @@ const LabelsForm = ({ rows, settings, startWith }: { rows: Row[]; settings: Labe
 
 const LabelsPage = () => {
   const [params] = useSearchParams();
+  const kind: Kind = params.get('show') === 'items' ? 'items' : 'places';
   const places = useLocations();
+  const items = useQuery('label-items', labelsAPI.listItems, { enabled: kind === 'items', cacheTime: 0 });
   const settings = useQuery('label-settings', labelsAPI.getSettings);
-  const rows = useMemo(() => places.data && inOrder(places.data), [places.data]);
+  const rows = useMemo(
+    () =>
+      kind === 'items'
+        ? items.data?.map((item): Row => ({ ...item, depth: 0 }))
+        : places.data && inOrder(places.data),
+    [kind, items.data, places.data]
+  );
+  const things = kind === 'items' ? items : places;
 
   let body: ReactNode;
-  if (places.isError || settings.isError) {
+  if (things.isError || settings.isError) {
     body = (
       <Card>
         <ErrorState
-          what="your places"
+          what={`your ${kind}`}
           onRetry={() => {
-            places.refetch();
+            things.refetch();
             settings.refetch();
           }}
         />
@@ -219,21 +270,33 @@ const LabelsPage = () => {
   } else if (rows.length === 0) {
     body = (
       <Card>
-        <EmptyState title="No places to label yet">
-          Give an item an area, container or bin, and you can print a label for it here.
+        <EmptyState title={`No ${kind} to label yet`}>
+          {kind === 'items'
+            ? 'Add an item, and you can print a label for it here.'
+            : 'Give an item an area, container or bin, and you can print a label for it here.'}
         </EmptyState>
       </Card>
     );
   } else {
-    body = <LabelsForm rows={rows} settings={settings.data} startWith={Number(params.get('for')) || undefined} />;
+    const startWith = Number(params.get('for')) || undefined;
+    body = <LabelsForm key={kind} kind={kind} rows={rows} settings={settings.data} startWith={startWith} />;
   }
 
   return (
     <>
       <PageHeader
         title="QR labels"
-        crumbs={[{ label: 'places', to: '/locations' }]}
-        description="Stick one on a bin or shelf. Scanning it with a phone shows what's inside, to anyone signed in to this inventory. A label keeps working if you rename or move the place."
+        crumbs={[kind === 'items' ? { label: 'items', to: '/items' } : { label: 'places', to: '/locations' }]}
+        description={
+          kind === 'items'
+            ? 'Stick one on a tool. Scanning it with a phone opens it, ready to check out or return, for anyone signed in to this inventory. A label keeps working if you rename or move the item.'
+            : "Stick one on a bin or shelf. Scanning it with a phone shows what's inside, to anyone signed in to this inventory. A label keeps working if you rename or move the place."
+        }
+        action={
+          <ButtonLink to={kind === 'items' ? '/labels' : '/labels?show=items'}>
+            {kind === 'items' ? 'label places instead' : 'label items instead'}
+          </ButtonLink>
+        }
       />
       {body}
     </>

@@ -283,3 +283,67 @@ def test_postgres_migration_round_trip_survives_the_enum_type_gotcha():
         assert len(indexes) == 1
     finally:
         asyncio.run(_pg_admin_execute(f'DROP DATABASE IF EXISTS "{db_name}" WITH (FORCE)'))
+
+
+def _alembic(env, *args):
+    result = subprocess.run(
+        [sys.executable, "-m", "alembic", *args], cwd=BACKEND_DIR, env=env, capture_output=True, text=True, timeout=60
+    )
+    assert result.returncode == 0, result.stderr
+
+
+LENDING_BEFORE = [
+    "INSERT INTO users (id, username) VALUES (1, 'a'), (2, 'b')",
+    "INSERT INTO memberships (user_id, workspace_id, role) VALUES (1, 1, 'owner')",
+    "INSERT INTO items (name, workspace_id, quantity, cost, checked_out_at) VALUES "
+    "('Out', 1, 3, 0, '2026-01-02 03:04:05'), ('In', 1, 1, 0, NULL)",
+]
+LENDING_LOANS = "SELECT item_name, quantity, borrower_name, returned_at FROM loans"
+LENDING_ROLES = "SELECT CAST(role AS VARCHAR) FROM memberships ORDER BY user_id"
+
+
+def test_lending_migration_keeps_what_is_out_and_can_be_undone(tmp_path):
+    db_path = tmp_path / "lending.db"
+    env = {**os.environ, "DATA_DIR": str(tmp_path), "DATABASE_URL": f"sqlite+aiosqlite:///{db_path}"}
+    _alembic(env, "upgrade", "8c4e1f7a92d3")
+    with sqlite3.connect(db_path) as conn:
+        for statement in LENDING_BEFORE:
+            conn.execute(statement)
+    _alembic(env, "upgrade", "head")
+    with sqlite3.connect(db_path) as conn:
+        assert conn.execute(LENDING_LOANS).fetchall() == [("Out", 3, None, None)]
+        conn.execute("INSERT INTO memberships (user_id, workspace_id, role) VALUES (2, 1, 'borrower')")
+    _alembic(env, "downgrade", "8c4e1f7a92d3")
+    with sqlite3.connect(db_path) as conn:
+        assert conn.execute(LENDING_ROLES).fetchall() == [("owner",)]
+    _alembic(env, "upgrade", "head")
+
+
+@pytest.mark.skipif(not TEST_POSTGRES_URL, reason="TEST_POSTGRES_URL not set")
+async def test_lending_migration_on_postgres(tmp_path):
+    from sqlalchemy import text
+    from sqlalchemy.ext.asyncio import create_async_engine
+
+    from tests.conftest import _admin_execute, _with_database
+
+    name = f"lending_{uuid.uuid4().hex}"
+    await _admin_execute(f'CREATE DATABASE "{name}"')
+    url = _with_database(TEST_POSTGRES_URL, name)
+    env = {**os.environ, "DATA_DIR": str(tmp_path), "DATABASE_URL": url}
+    engine = create_async_engine(url)
+    try:
+        await asyncio.to_thread(_alembic, env, "upgrade", "8c4e1f7a92d3")
+        async with engine.begin() as conn:
+            for statement in LENDING_BEFORE:
+                await conn.execute(text(statement))
+        await asyncio.to_thread(_alembic, env, "upgrade", "head")
+        async with engine.begin() as conn:
+            assert (await conn.execute(text(LENDING_LOANS))).all() == [("Out", 3, None, None)]
+            await conn.execute(text("INSERT INTO memberships (user_id, workspace_id, role) VALUES (2, 1, 'borrower')"))
+        await asyncio.to_thread(_alembic, env, "downgrade", "8c4e1f7a92d3")
+        async with engine.begin() as conn:
+            assert (await conn.execute(text(LENDING_ROLES))).all() == [("owner",)]
+        await asyncio.to_thread(_alembic, env, "upgrade", "head")
+    finally:
+        await engine.dispose()
+        await _admin_execute(f'DROP DATABASE IF EXISTS "{name}" WITH (FORCE)')
