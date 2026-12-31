@@ -19,6 +19,7 @@ import {
   OutPictogram,
   PeoplePictogram,
   PersonPictogram,
+  ReportPictogram,
   ShelfPictogram,
   TagPictogram,
   ThingPictogram,
@@ -40,6 +41,7 @@ const INVENTORY: Destination[] = [
   { to: '/locations', label: 'places', icon: ShelfPictogram, also: /^\/(areas|containers|bins)\// },
   { to: '/checked-out', label: 'checked out', icon: OutPictogram },
   { to: '/tags', label: 'tags', icon: TagPictogram },
+  { to: '/report', label: 'insurance report', icon: ReportPictogram },
 ];
 
 const WORKSPACE: Destination[] = [

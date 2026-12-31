@@ -11,6 +11,7 @@ from .locations import router as locations_router
 from .mcp_credentials import router as mcp_credentials_router
 from .memberships import router as memberships_router
 from .oauth_server import router as oauth_server_router
+from .report import router as report_router
 from .security import router as security_router
 from .tags import router as tags_router
 from .workspaces import router as workspaces_router
@@ -30,6 +31,7 @@ __all__ = [
     "auth_password_router",
     "attachments_router",
     "autofill_router",
+    "report_router",
     "mcp_credentials_router",
     "internal_router",
 ]

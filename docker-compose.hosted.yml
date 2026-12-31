@@ -41,6 +41,7 @@ services:
       # The free plan as advertised: 1 member, 2GB. Paid plans override these.
       - FREE_MAX_MEMBERS=${FREE_MAX_MEMBERS:-1}
       - FREE_STORAGE_QUOTA_BYTES=${FREE_STORAGE_QUOTA_BYTES:-2000000000}
+      - FREE_REPORT_PHOTOS=${FREE_REPORT_PHOTOS:-false}
       # Filling in an item from a product link. Off until FIRECRAWL_API_KEY is set.
       - FREE_AUTOFILL_MONTHLY_LIMIT=${FREE_AUTOFILL_MONTHLY_LIMIT:-10}
       # The billing site, over the shared network: deleting an account cancels

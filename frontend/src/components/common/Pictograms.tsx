@@ -36,6 +36,8 @@ export const OutPictogram = draw(<path d="M9 14.5H4.5v15h23v-15H23M16 9v13" />, 
 
 export const TagPictogram = draw(<path d="M3 17 17 3h12v12L15 29z" />, <circle cx="23.5" cy="8.5" r="2.5" />);
 
+export const ReportPictogram = draw(<path d="M5.5 2.5h14l7 7v20h-21zM19.5 2.5v7h7M10 14.5h12M10 18.5h12" />, <path d="M10 22.5h12v3.5H10z" />);
+
 export const PeoplePictogram = draw(
   <>
     <circle cx="11.5" cy="9.5" r="5" />

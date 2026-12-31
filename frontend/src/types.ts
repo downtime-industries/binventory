@@ -288,3 +288,22 @@ export interface ConnectedApp {
   connected_at: string;
   last_used_at: string | null;
 }
+
+export interface ReportSummary {
+  item_count: number;
+  total_cost: number;
+  without_cost: number;
+  without_photo: number;
+  without_serial_number: number;
+  photos_included: boolean;
+}
+
+export interface ReportOptions {
+  prepared_for?: string;
+  address?: string;
+  policy_number?: string;
+  location_id?: number;
+  min_cost?: number;
+  photos: boolean;
+  today: string; // YYYY-MM-DD, where the person is
+}

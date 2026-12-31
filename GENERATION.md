@@ -693,7 +693,8 @@ workspace is allowed - `plan_name`, `max_members`, `mcp_enabled`,
 with **no row at all** gets the no-plan default (`services/entitlements.py`'s
 `get_effective_entitlements` is the one place that lives): unlimited, unless
 `FREE_MAX_MEMBERS` / `FREE_STORAGE_QUOTA_BYTES` /
-`FREE_AUTOFILL_MONTHLY_LIMIT` are set. The hosted compose
+`FREE_AUTOFILL_MONTHLY_LIMIT` are set, or `FREE_REPORT_PHOTOS` is `false`
+(which leaves photos out of the insurance report). The hosted compose
 file sets them; self-hosted installs don't, and stay unlimited. Limits are
 checked when inviting, joining, uploading and autofilling. Being over a limit never
 removes anything; it only refuses to add more.

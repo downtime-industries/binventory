@@ -22,6 +22,12 @@ FROM python:3.11-slim
 
 WORKDIR /app
 
+# For letters the insurance report's own font lacks: Greek, Cyrillic, Chinese,
+# Japanese and Korean (see backend/app/services/report_pdf.py)
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends fonts-dejavu-core fonts-droid-fallback \
+    && rm -rf /var/lib/apt/lists/*
+
 # Copy Python requirements and install dependencies
 COPY requirements.txt constraints.txt ./
 RUN pip install --no-cache-dir -r requirements.txt -c constraints.txt
