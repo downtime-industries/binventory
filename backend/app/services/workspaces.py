@@ -7,6 +7,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
 from ..auth.password import hash_password, verify_password
+from ..core import config
 from ..models import Invitation, Membership, MembershipRole, User, Workspace, WorkspaceClaim
 from .entitlements import EntitlementLimitError, get_effective_entitlements
 
@@ -19,8 +20,7 @@ class AuthError(ValueError):
 
 
 async def get_or_create_user(session: AsyncSession, username: str) -> User:
-    stmt = select(User).where(User.username == username)
-    existing = (await session.execute(stmt)).scalar_one_or_none()
+    existing = await get_user_by_username(session, username)
     if existing:
         return existing
 
@@ -33,6 +33,18 @@ async def get_or_create_user(session: AsyncSession, username: str) -> User:
 async def get_user_by_email(session: AsyncSession, email: str) -> Optional[User]:
     stmt = select(User).where(User.email == email)
     return (await session.execute(stmt)).scalar_one_or_none()
+
+
+async def get_user_by_username(session: AsyncSession, username: str) -> Optional[User]:
+    stmt = select(User).where(User.username == username)
+    return (await session.execute(stmt)).scalar_one_or_none()
+
+
+async def email_is_taken(session: AsyncSession, email: str) -> bool:
+    """Admin addresses count as taken even with no account yet. Sign-up doesn't
+    verify emails, so whoever registered one first would become admin.
+    Callers can't tell the two cases apart, which keeps the address private."""
+    return email in config.ADMIN_EMAILS or await get_user_by_email(session, email) is not None
 
 
 async def get_workspace(session: AsyncSession, workspace_id: int) -> Optional[Workspace]:
@@ -104,7 +116,9 @@ async def ensure_bootstrap_membership(session: AsyncSession, user: User) -> None
     await session.commit()
 
 
-async def register_user(session: AsyncSession, email: str, password: str) -> User:
+async def register_user(
+    session: AsyncSession, email: str, password: str, allow_admin: bool = False
+) -> User:
     """Create a password-based account and provision it a workspace.
 
     Mirrors ensure_bootstrap_membership's rule: the very first registrant
@@ -112,6 +126,8 @@ async def register_user(session: AsyncSession, email: str, password: str) -> Use
     registering after that gets their own brand-new workspace - a second
     self-service signup is a new (hosted) customer, not someone who should
     land inside an existing household's inventory.
+
+    allow_admin is only for the create_admin command: see email_is_taken.
     """
     email = email.strip().lower()
     if not email or "@" not in email:
@@ -119,7 +135,8 @@ async def register_user(session: AsyncSession, email: str, password: str) -> Use
     if len(password) < 8:
         raise AuthError("Password must be at least 8 characters")
 
-    if await get_user_by_email(session, email):
+    taken = get_user_by_email if allow_admin else email_is_taken
+    if await taken(session, email):
         raise AuthError("An account with that email already exists")
 
     user = User(username=email, email=email, password_hash=hash_password(password))
@@ -218,7 +235,7 @@ async def accept_invitation_as_new_user(session: AsyncSession, token: str, passw
     if invitation is None or not invitation_is_valid(invitation):
         raise AuthError("This invitation is invalid or has expired")
 
-    if await get_user_by_email(session, invitation.email):
+    if await email_is_taken(session, invitation.email):
         raise AuthError("An account with that email already exists - log in, then open the invite link again")
 
     if len(password) < 8:

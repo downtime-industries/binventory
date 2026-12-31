@@ -87,7 +87,7 @@ async def preview_invitation(
     if invitation is None:
         raise HTTPException(status_code=404, detail="Invitation not found")
 
-    account_exists = await services.workspaces.get_user_by_email(session, invitation.email) is not None
+    account_exists = await services.workspaces.email_is_taken(session, invitation.email)
 
     return InvitationPreview(
         workspace_name=invitation.workspace.name,

@@ -20,6 +20,9 @@ from ..core.config import (
 )
 from ..schemas import TokenData
 
+# Who the static API_TOKEN acts as.
+API_TOKEN_USERNAME = "api-token"
+
 oauth2_scheme = OAuth2PasswordBearer(tokenUrl="token", auto_error=False)
 
 router = APIRouter()
@@ -68,7 +71,7 @@ async def get_current_user(token: Optional[str] = Depends(oauth2_scheme)) -> str
         raise credentials_exception
 
     if API_TOKEN and secrets.compare_digest(token, API_TOKEN):
-        return "api-token"
+        return API_TOKEN_USERNAME
 
     try:
         payload = jwt.decode(token, SECRET_KEY, algorithms=[JWT_ALGORITHM])

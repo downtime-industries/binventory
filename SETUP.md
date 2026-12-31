@@ -65,6 +65,9 @@ Binventory is a web-based inventory management system designed for home use. It 
    S3_ENDPOINT_URL=http://localhost:9000
    ```
 
+   To open the site-wide admin page at `/admin` (users, workspaces and usage
+   counts, read-only), see "Admin page" below.
+
 5. Run the backend server:
    ```
    cd backend
@@ -111,6 +114,26 @@ Binventory is a web-based inventory management system designed for home use. It 
 - **Photos**: Attach photos to items or locations (local or S3-compatible storage)
 - **Dark Mode**: Toggle between light and dark themes
 
+## Admin page
+
+`/admin` shows who has signed up and how much each workspace stores, as counts
+only. Nobody can open it until you say who may, as comma-separated emails:
+```
+ADMIN_EMAILS=you@example.com
+```
+Sign-up doesn't verify emails, so these addresses can't be registered from the
+sign-up page or through an invitation (they are reported as already taken).
+Create the account yourself, from `backend/`:
+```
+python -m app.create_admin you@example.com
+# or, with Docker Compose:
+docker compose exec -w /app/backend binventory python -m app.create_admin you@example.com
+```
+It asks for a password. If the address already had an account, that account
+becomes the admin, so first make sure it's yours. The admin signs in with that
+email and password: signing in with GitHub doesn't count, even if the GitHub
+account uses the same address.
+
 ## Backups
 
 A complete backup has **two parts** once you've attached any photos - the
@@ -129,6 +152,8 @@ A database-only backup will restore items whose photos resolve to nothing.
 - `POST /api/auth/login`: Log in with email + password
 - `GET /api/auth/login`: GitHub OAuth login (optional secondary login method)
 - `GET /api/auth/callback`: GitHub OAuth callback
+
+- `GET /api/me`: The signed-in account - `{username, email, is_admin}`
 
 ### Workspaces and members
 Every request to items/locations/tags is scoped to a workspace, resolved
