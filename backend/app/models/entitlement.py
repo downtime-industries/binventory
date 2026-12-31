@@ -13,8 +13,8 @@ class Entitlements(Base):
     by Binventory to decide what a workspace can do.
 
     A workspace with no row here gets the no-plan default: unlimited, unless
-    the operator set FREE_MAX_MEMBERS / FREE_STORAGE_QUOTA_BYTES as the hosted
-    product does. Self-hosted installs never need this table populated. `services/entitlements.py`'s
+    the operator set FREE_MAX_MEMBERS / FREE_STORAGE_QUOTA_BYTES /
+    FREE_AUTOFILL_MONTHLY_LIMIT as the hosted product does. Self-hosted installs never need this table populated. `services/entitlements.py`'s
     `get_effective_entitlements` is the one place that
     default lives - nothing else should query this table directly.
 
@@ -33,4 +33,5 @@ class Entitlements(Base):
     max_members: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)
     mcp_enabled: Mapped[bool] = mapped_column(default=True)
     storage_quota_bytes: Mapped[Optional[int]] = mapped_column(BigInteger, nullable=True)
+    autofill_monthly_limit: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)
     updated_at: Mapped[datetime] = mapped_column(DateTime, server_default=func.now(), onupdate=func.now())

@@ -128,6 +128,12 @@ export interface Item {
   quantity: number;
   cost: number;
   url: string | null;
+  brand: string | null;
+  model: string | null;
+  serial_number: string | null;
+  // Days, as YYYY-MM-DD
+  purchase_date: string | null;
+  warranty_until: string | null;
   created_at: string;
   updated_at: string;
   location: LocationBreadcrumb | null;
@@ -154,7 +160,30 @@ export interface ItemInput {
   quantity?: number;
   cost?: number;
   url?: string | null;
+  brand?: string | null;
+  model?: string | null;
+  serial_number?: string | null;
+  // On an update, '' clears a date.
+  purchase_date?: string | null;
+  warranty_until?: string | null;
   tags?: string[];
+}
+
+export interface AutofillStatus {
+  enabled: boolean;
+  used: number;
+  limit: number | null;
+}
+
+export interface AutofillResult {
+  url: string;
+  name: string;
+  description: string | null;
+  brand: string | null;
+  model: string | null;
+  cost: number | null;
+  tags: string[];
+  photo: { content_type: string; data: string } | null;
 }
 
 export type ItemSort = 'newest' | 'updated' | 'name' | 'quantity' | 'value';

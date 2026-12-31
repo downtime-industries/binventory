@@ -1,7 +1,7 @@
-from datetime import datetime
+from datetime import date, datetime
 from typing import Optional
 
-from sqlalchemy import DateTime, Float, ForeignKey, Integer, String, func
+from sqlalchemy import Date, DateTime, Float, ForeignKey, Integer, String, func
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from .base import Base
@@ -23,6 +23,11 @@ class Item(Base):
     quantity: Mapped[int] = mapped_column(Integer, default=1)
     cost: Mapped[float] = mapped_column(Float, default=0.0)
     url: Mapped[Optional[str]] = mapped_column(String, nullable=True)
+    brand: Mapped[Optional[str]] = mapped_column(String, nullable=True)
+    model: Mapped[Optional[str]] = mapped_column(String, nullable=True)
+    serial_number: Mapped[Optional[str]] = mapped_column(String, nullable=True)
+    purchase_date: Mapped[Optional[date]] = mapped_column(Date, nullable=True)
+    warranty_until: Mapped[Optional[date]] = mapped_column(Date, nullable=True)
     # Checked-out items have location_id cleared (they're "in use", not in
     # any bin) - checked_out_from_location_id remembers where they were
     # pulled from so check-in can default to putting them back there without

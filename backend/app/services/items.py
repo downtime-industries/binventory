@@ -1,7 +1,7 @@
 from datetime import datetime
 from typing import Optional
 
-from sqlalchemy import and_, case, func, select, text
+from sqlalchemy import and_, case, func, or_, select, text
 from sqlalchemy.exc import OperationalError
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
@@ -62,6 +62,11 @@ async def to_item_out(session: AsyncSession, item: Item) -> ItemOut:
         quantity=item.quantity,
         cost=item.cost,
         url=item.url,
+        brand=item.brand,
+        model=item.model,
+        serial_number=item.serial_number,
+        purchase_date=item.purchase_date,
+        warranty_until=item.warranty_until,
         created_at=item.created_at,
         updated_at=item.updated_at,
         location=breadcrumb,
@@ -114,7 +119,12 @@ async def _search_item_ids(session: AsyncSession, workspace_id: int, search: str
     # Full-text search only matches whole words and gives up on punctuation,
     # so "rasp" or "CM5 (16GB)" would otherwise miss an obvious name match.
     name_rows = await session.execute(
-        select(Item.id).where(Item.workspace_id == workspace_id, Item.name.ilike(like))
+        select(Item.id).where(
+            Item.workspace_id == workspace_id,
+            or_(
+                *(c.ilike(like) for c in (Item.name, Item.brand, Item.model, Item.serial_number))
+            ),
+        )
     )
     candidate_ids.update(row[0] for row in name_rows.all())
 
@@ -218,7 +228,8 @@ async def get_item(session: AsyncSession, workspace_id: int, item_id: int) -> Op
 
 
 def _texts(data: ItemCreate | ItemUpdate) -> dict:
-    return {"name": data.name, "description": data.description, "url": data.url, "tags": data.tags}
+    fields = ("name", "description", "url", "tags", "brand", "model", "serial_number")
+    return {field: getattr(data, field) for field in fields}
 
 
 async def create_item(
@@ -246,6 +257,11 @@ async def create_item(
         quantity=data.quantity,
         cost=data.cost,
         url=data.url,
+        brand=data.brand,
+        model=data.model,
+        serial_number=data.serial_number,
+        purchase_date=data.purchase_date,
+        warranty_until=data.warranty_until,
         tags=tags,
     )
     session.add(item)
@@ -288,6 +304,10 @@ async def update_item(
         item.cost = data.cost
     if data.url is not None:
         item.url = data.url
+    for field in ("brand", "model", "serial_number", "purchase_date", "warranty_until"):
+        value = getattr(data, field)
+        if value is not None:
+            setattr(item, field, value or None)
 
     if data.area is not None or data.container is not None or data.bin is not None:
         # A checked-out item has no current location - fall back to where it

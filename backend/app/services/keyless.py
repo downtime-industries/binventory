@@ -46,6 +46,9 @@ TEXT_LIMITS = {
     "name": 200,
     "description": 2000,
     "url": 2000,
+    "brand": 200,
+    "model": 200,
+    "serial_number": 200,
     "location name": 200,
     "tag name": 60,
 }

@@ -16,6 +16,13 @@ export const formatDateTime = (value: string) =>
 
 export const formatDate = (value: string) => parseApiDate(value).toLocaleDateString(undefined, { dateStyle: 'medium' });
 
+// A plain day, YYYY-MM-DD. Read as a timestamp it would show as the day
+// before anywhere west of London.
+export const formatDay = (value: string) => {
+  const [year, month, day] = value.split('-').map(Number);
+  return new Date(year, month - 1, day).toLocaleDateString(undefined, { dateStyle: 'medium' });
+};
+
 const BYTE_UNITS = [
   { name: 'GB', size: 1e9 },
   { name: 'MB', size: 1e6 },

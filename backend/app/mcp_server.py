@@ -52,12 +52,22 @@ import json
 import os
 from contextlib import asynccontextmanager
 from dataclasses import dataclass
+from datetime import date
 from typing import Annotated, Any, Literal, Optional
 
 import uvicorn
 from mcp.server.fastmcp import FastMCP
 from mcp.types import ToolAnnotations
-from pydantic import BaseModel, BeforeValidator, ConfigDict, Field, ValidationError, WithJsonSchema, model_validator
+from pydantic import (
+    AfterValidator,
+    BaseModel,
+    BeforeValidator,
+    ConfigDict,
+    Field,
+    ValidationError,
+    WithJsonSchema,
+    model_validator,
+)
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 from starlette.applications import Starlette
@@ -419,13 +429,27 @@ InventoryKey = Annotated[
     Field(description="Only needed when connected without a token: the key create_inventory returned."),
 ]
 Name = _text("What it is, as the user would say it.", min_length=1)
-Description = _text("Anything else worth finding it by: brand, colour, size, contents.", 5000)
+Description = _text("Anything else worth finding it by: colour, size, contents.", 5000)
 Area = _text('The room or zone, e.g. "Garage". Created if new.')
 Container = _text('The shelf, cabinet or box within the area, e.g. "Shelf". Created if new.')
 Bin = _text('The bin or drawer within the container, e.g. "Bin 3". Created if new.')
 Quantity = Annotated[int, Field(description="How many there are.", ge=0, le=1_000_000_000)]
 Cost = Annotated[float, Field(description="Price of one, as a plain number.", ge=0, le=1_000_000_000)]
 Url = _text("A product or manual link, starting with http:// or https://.", 2000)
+Brand = _text("Who makes it.")
+Model = _text("The maker's model or part number.")
+SerialNumber = _text("The serial number on the item.")
+
+
+def _check_day(value: str) -> str:
+    try:
+        return date.fromisoformat(value).isoformat() if value else value
+    except ValueError:
+        raise ValueError("use a date like 2026-05-31")
+
+
+PurchaseDate = Annotated[_text("The day it was bought, as YYYY-MM-DD.", 10), AfterValidator(_check_day)]
+WarrantyUntil = Annotated[_text("The last day of its warranty, as YYYY-MM-DD.", 10), AfterValidator(_check_day)]
 Tags = Annotated[
     list[Annotated[str, BeforeValidator(_clean), Field(max_length=60)]],
     Field(description='Labels to group by, e.g. ["tools", "camping"].', max_length=20),
@@ -496,6 +520,11 @@ def _item_to_dict(item: ItemOut, full: bool = False) -> dict:
     if full:
         data["created_at"] = item.created_at.isoformat()
         data["updated_at"] = item.updated_at.isoformat()
+        for field in ("brand", "model", "serial_number"):
+            data[field] = getattr(item, field)
+        for field in ("purchase_date", "warranty_until"):
+            value = getattr(item, field)
+            data[field] = value.isoformat() if value else None
         data["photo_count"] = len(item.attachments)
     return data
 
@@ -627,6 +656,11 @@ async def add_item(
     tags: Optional[Tags] = None,
     cost: Cost = 0.0,
     url: Optional[Url] = None,
+    brand: Optional[Brand] = None,
+    model: Optional[Model] = None,
+    serial_number: Optional[SerialNumber] = None,
+    purchase_date: Optional[PurchaseDate] = None,
+    warranty_until: Optional[WarrantyUntil] = None,
     inventory_key: InventoryKey = None,
 ) -> dict:
     """Record one new item and where it is kept. For several, use bulk_import.
@@ -651,6 +685,11 @@ async def add_item(
             cost=cost,
             url=url or None,
             tags=_match_tags(await _known_tags(inv), tags),
+            brand=brand or None,
+            model=model or None,
+            serial_number=serial_number or None,
+            purchase_date=purchase_date or None,
+            warranty_until=warranty_until or None,
             **_place_names(place),
         )
         item = await services.items.create_item(inv.session, inv.workspace_id, data)
@@ -706,19 +745,31 @@ async def update_item(
     cost: Optional[Cost] = None,
     url: Optional[Url] = None,
     tags: Optional[Tags] = None,
+    brand: Optional[Brand] = None,
+    model: Optional[Model] = None,
+    serial_number: Optional[SerialNumber] = None,
+    purchase_date: Optional[PurchaseDate] = None,
+    warranty_until: Optional[WarrantyUntil] = None,
     inventory_key: InventoryKey = None,
 ) -> dict:
-    """Change an item's name, description, quantity, cost, url or tags. Only what you pass changes; to change where it is, use move_item.
+    """Change an item's details. Only what you pass changes; to change where it is, use move_item.
 
     tags replaces the whole list, so include the ones to keep. Pass "" to clear
-    description or url.
+    any other text or date except the name.
 
     Example: update_item(item_id=12, quantity=3)
     """
     async with open_inventory(inventory_key, write=True) as inv:
-        if all(v is None for v in (name, description, quantity, cost, url, tags)):
+        details = {
+            "brand": brand,
+            "model": model,
+            "serial_number": serial_number,
+            "purchase_date": purchase_date,
+            "warranty_until": warranty_until,
+        }
+        if all(v is None for v in (name, description, quantity, cost, url, tags, *details.values())):
             raise ValueError(
-                "Nothing to change. Pass at least one of name, description, quantity, cost, url or tags, "
+                "Nothing to change. Pass at least one detail, such as name, description, quantity, cost, url or tags, "
                 "or use move_item to change where it is."
             )
         _check_url(url)
@@ -729,6 +780,7 @@ async def update_item(
             cost=cost,
             url=url,
             tags=_match_tags(await _known_tags(inv), tags),
+            **details,
         )
         item = await services.items.update_item(inv.session, inv.workspace_id, item_id, data)
         if item is None:
@@ -970,6 +1022,11 @@ class ImportRow(BaseModel):
     description: Optional[Description] = None
     tags: Optional[Tags] = None
     url: Optional[Url] = None
+    brand: Optional[Brand] = None
+    model: Optional[Model] = None
+    serial_number: Optional[SerialNumber] = None
+    purchase_date: Optional[PurchaseDate] = None
+    warranty_until: Optional[WarrantyUntil] = None
 
     @model_validator(mode="before")
     @classmethod
@@ -1082,6 +1139,11 @@ async def bulk_import(
                         cost=row.cost,
                         url=row.url or None,
                         tags=_match_tags(known_tags, row.tags),
+                        brand=row.brand or None,
+                        model=row.model or None,
+                        serial_number=row.serial_number or None,
+                        purchase_date=row.purchase_date or None,
+                        warranty_until=row.warranty_until or None,
                         **_place_names(place),
                     ),
                 )

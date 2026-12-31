@@ -37,6 +37,7 @@ async def test_get_entitlements_defaults_to_unlimited(client, workspace_id):
         "max_members": None,
         "mcp_enabled": True,
         "storage_quota_bytes": None,
+        "autofill_monthly_limit": None,
     }
 
 

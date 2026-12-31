@@ -54,4 +54,5 @@ async def get_my_entitlements(
         max_members=effective.max_members,
         mcp_enabled=effective.mcp_enabled,
         storage_quota_bytes=effective.storage_quota_bytes,
+        autofill_monthly_limit=effective.autofill_monthly_limit,
     )

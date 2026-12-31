@@ -689,12 +689,13 @@ repo only knows about through one narrow internal API contract.
 
 **`Entitlements`** (`backend/app/models/entitlement.py`) is what a
 workspace is allowed - `plan_name`, `max_members`, `mcp_enabled`,
-`storage_quota_bytes`. Every field is nullable/optional, and a workspace
+`storage_quota_bytes`, `autofill_monthly_limit`. Every field is nullable/optional, and a workspace
 with **no row at all** gets the no-plan default (`services/entitlements.py`'s
 `get_effective_entitlements` is the one place that lives): unlimited, unless
-`FREE_MAX_MEMBERS` / `FREE_STORAGE_QUOTA_BYTES` are set. The hosted compose
+`FREE_MAX_MEMBERS` / `FREE_STORAGE_QUOTA_BYTES` /
+`FREE_AUTOFILL_MONTHLY_LIMIT` are set. The hosted compose
 file sets them; self-hosted installs don't, and stay unlimited. Limits are
-checked when inviting, joining, and uploading. Being over a limit never
+checked when inviting, joining, uploading and autofilling. Being over a limit never
 removes anything; it only refuses to add more.
 
 **The internal API** (`backend/app/routes/internal.py`,

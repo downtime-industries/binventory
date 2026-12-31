@@ -1,8 +1,8 @@
-from datetime import datetime
+from datetime import date, datetime
 from enum import Enum
-from typing import List, Optional
+from typing import Annotated, List, Literal, Optional, Union
 
-from pydantic import BaseModel, ConfigDict, field_validator
+from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 from .attachment import AttachmentOut
 from .location import LocationBreadcrumb
@@ -37,6 +37,13 @@ def _reject_non_http_scheme(value: Optional[str]) -> Optional[str]:
     return value
 
 
+def _blank_is_none(value):
+    return None if value == "" else value
+
+
+ShortText = Annotated[str, Field(max_length=200)]
+
+
 class ItemCreate(BaseModel):
     name: str
     description: Optional[str] = None
@@ -50,8 +57,14 @@ class ItemCreate(BaseModel):
     cost: float = 0.0
     url: Optional[str] = None
     tags: Optional[List[str]] = None
+    brand: Optional[ShortText] = None
+    model: Optional[ShortText] = None
+    serial_number: Optional[ShortText] = None
+    purchase_date: Optional[date] = None
+    warranty_until: Optional[date] = None
 
     _validate_url = field_validator("url")(_reject_non_http_scheme)
+    _blank_dates = field_validator("purchase_date", "warranty_until", mode="before")(_blank_is_none)
 
 
 class ItemUpdate(BaseModel):
@@ -65,6 +78,12 @@ class ItemUpdate(BaseModel):
     cost: Optional[float] = None
     url: Optional[str] = None
     tags: Optional[List[str]] = None
+    brand: Optional[ShortText] = None
+    model: Optional[ShortText] = None
+    serial_number: Optional[ShortText] = None
+    # As with text, an empty string clears a date and None leaves it.
+    purchase_date: Optional[Union[date, Literal[""]]] = None
+    warranty_until: Optional[Union[date, Literal[""]]] = None
 
     _validate_url = field_validator("url")(_reject_non_http_scheme)
 
@@ -76,6 +95,11 @@ class ItemOut(BaseModel):
     quantity: int
     cost: float
     url: Optional[str] = None
+    brand: Optional[str] = None
+    model: Optional[str] = None
+    serial_number: Optional[str] = None
+    purchase_date: Optional[date] = None
+    warranty_until: Optional[date] = None
     created_at: datetime
     updated_at: datetime
     location: Optional[LocationBreadcrumb] = None

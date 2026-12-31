@@ -13,6 +13,7 @@ class EntitlementsOut(BaseModel):
     max_members: Optional[int]
     mcp_enabled: bool
     storage_quota_bytes: Optional[int]
+    autofill_monthly_limit: Optional[int]
 
 
 class EntitlementsSet(BaseModel):
@@ -24,3 +25,4 @@ class EntitlementsSet(BaseModel):
     max_members: Optional[int] = None
     mcp_enabled: bool = True
     storage_quota_bytes: Optional[int] = None
+    autofill_monthly_limit: Optional[int] = None

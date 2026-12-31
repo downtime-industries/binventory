@@ -17,6 +17,7 @@ class EffectiveEntitlements:
     max_members: Optional[int]
     mcp_enabled: bool
     storage_quota_bytes: Optional[int]
+    autofill_monthly_limit: Optional[int] = None
 
 
 UNLIMITED = EffectiveEntitlements(
@@ -25,19 +26,21 @@ UNLIMITED = EffectiveEntitlements(
 
 
 def _without_a_plan() -> EffectiveEntitlements:
-    if config.FREE_MAX_MEMBERS is None and config.FREE_STORAGE_QUOTA_BYTES is None:
+    limits = (config.FREE_MAX_MEMBERS, config.FREE_STORAGE_QUOTA_BYTES, config.FREE_AUTOFILL_MONTHLY_LIMIT)
+    if all(limit is None for limit in limits):
         return UNLIMITED
     return EffectiveEntitlements(
         plan_name="free",
         max_members=config.FREE_MAX_MEMBERS,
         mcp_enabled=True,
         storage_quota_bytes=config.FREE_STORAGE_QUOTA_BYTES,
+        autofill_monthly_limit=config.FREE_AUTOFILL_MONTHLY_LIMIT,
     )
 
 
 class EntitlementLimitError(ValueError):
     """Raised when an action would exceed a workspace's plan entitlements
-    (member cap, storage quota, MCP disabled). Same shape as AuthError/
+    (member cap, storage quota, autofill limit, MCP disabled). Same shape as AuthError/
     LocationError/AttachmentError - raised by whichever service owns the
     action being blocked, caught at the route layer as a 402."""
 
@@ -59,6 +62,7 @@ async def get_effective_entitlements(session: AsyncSession, workspace_id: int) -
         max_members=row.max_members,
         mcp_enabled=row.mcp_enabled,
         storage_quota_bytes=row.storage_quota_bytes,
+        autofill_monthly_limit=row.autofill_monthly_limit,
     )
 
 
@@ -78,6 +82,7 @@ async def set_entitlements(
     max_members: Optional[int],
     mcp_enabled: bool,
     storage_quota_bytes: Optional[int],
+    autofill_monthly_limit: Optional[int] = None,
 ) -> Entitlements:
     """Upsert - the control plane calls this every time a subscription is
     created/changed/canceled, always with the full resulting entitlement
@@ -92,6 +97,7 @@ async def set_entitlements(
     row.max_members = max_members
     row.mcp_enabled = mcp_enabled
     row.storage_quota_bytes = storage_quota_bytes
+    row.autofill_monthly_limit = autofill_monthly_limit
 
     await session.commit()
     await session.refresh(row)
