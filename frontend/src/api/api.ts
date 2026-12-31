@@ -313,8 +313,9 @@ export const attachmentsAPI = {
   // request. Fetch the bytes through the authenticated axios client
   // instead and hand back a blob: URL for <img> to use.
   fetchAsObjectUrl: async (relativeUrl: string): Promise<string> => {
-    // These URLs already include /api, so the client's base must not be added.
-    const response = await api.get(relativeUrl, { baseURL: '/', responseType: 'blob' });
+    // These URLs already include /api, so leave it off the base.
+    const baseURL = API_URL.replace(/\/api\/?$/, '');
+    const response = await api.get(relativeUrl, { baseURL, responseType: 'blob' });
     return URL.createObjectURL(response.data);
   },
 };
