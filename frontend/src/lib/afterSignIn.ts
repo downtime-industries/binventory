@@ -1,0 +1,13 @@
+// The page someone was on when they had to sign in or register: a claim link,
+// or the way to billing. Kept in sessionStorage, not the URL, so it survives
+// GitHub's round trip and a crafted link can't choose where sign-in leads.
+const KEY = 'afterSignIn';
+const ALLOWED = /^\/(claim\/\d+\.[0-9a-f]{64}|billing(\?plan=[\w-]{1,40})?)$/;
+
+export const rememberDestination = (path: string) => sessionStorage.setItem(KEY, path);
+export const forgetDestination = () => sessionStorage.removeItem(KEY);
+
+export const pathAfterSignIn = () => {
+  const path = sessionStorage.getItem(KEY);
+  return path && ALLOWED.test(path) ? path : '/';
+};

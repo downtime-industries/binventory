@@ -4,7 +4,7 @@ import { authAPI } from '../api/api';
 import { Button, TextField } from '../components/ui';
 import AuthLayout, { FormError } from '../layouts/AuthLayout';
 import { errorMessage } from '../lib/errors';
-import { pathAfterSignIn } from '../lib/pendingClaim';
+import { pathAfterSignIn } from '../lib/afterSignIn';
 
 const LoginPage = () => {
   const location = useLocation();

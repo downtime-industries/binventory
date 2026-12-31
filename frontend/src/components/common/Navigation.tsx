@@ -22,10 +22,8 @@ import {
   TagPictogram,
   ThingPictogram,
 } from './Pictograms';
+import { MARKETING_URL } from '../../lib/marketing';
 import WorkspaceSwitcher from './WorkspaceSwitcher';
-
-const MARKETING_URL = import.meta.env.VITE_MARKETING_URL || '';
-const billingEnabled = Boolean(MARKETING_URL);
 
 interface Destination {
   to: string;
@@ -73,32 +71,6 @@ const NavRow = ({ to, label, icon: Icon, also, count }: Destination & { count?: 
   );
 };
 
-const BillingRow = () => {
-  const [pending, setPending] = useState(false);
-
-  const handleClick = async () => {
-    setPending(true);
-    try {
-      const token = await authAPI.getBillingToken();
-      window.location.href = `${MARKETING_URL}/?token=${encodeURIComponent(token)}#pricing`;
-    } catch {
-      // Signed handoff failed (billing not configured server-side, or the
-      // request itself failed) - send them to the marketing site anyway so
-      // they can still get to billing by entering their email manually.
-      window.location.href = `${MARKETING_URL}/#pricing`;
-    } finally {
-      setPending(false);
-    }
-  };
-
-  return (
-    <button onClick={handleClick} disabled={pending} className={cx(rowClass, 'text-muted hover:text-ink disabled:opacity-50')}>
-      <CardPictogram className="h-7 w-7 flex-none" aria-hidden />
-      billing
-    </button>
-  );
-};
-
 const ThemeSwitch = () => {
   const { darkMode, toggleDarkMode } = useTheme();
   return (
@@ -129,7 +101,7 @@ const WorkspaceRows = () => {
       {WORKSPACE.map((destination) => (
         <NavRow key={destination.to} {...destination} />
       ))}
-      {billingEnabled && <BillingRow />}
+      {MARKETING_URL && <NavRow to="/billing" label="billing" icon={CardPictogram} />}
       {me?.is_admin && <NavRow to="/admin" label="admin" icon={GaugePictogram} />}
     </>
   );
