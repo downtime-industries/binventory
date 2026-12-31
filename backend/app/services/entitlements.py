@@ -4,6 +4,7 @@ from typing import Optional
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from ..core import config
 from ..models import Entitlements
 
 
@@ -23,6 +24,17 @@ UNLIMITED = EffectiveEntitlements(
 )
 
 
+def _without_a_plan() -> EffectiveEntitlements:
+    if config.FREE_MAX_MEMBERS is None and config.FREE_STORAGE_QUOTA_BYTES is None:
+        return UNLIMITED
+    return EffectiveEntitlements(
+        plan_name="free",
+        max_members=config.FREE_MAX_MEMBERS,
+        mcp_enabled=True,
+        storage_quota_bytes=config.FREE_STORAGE_QUOTA_BYTES,
+    )
+
+
 class EntitlementLimitError(ValueError):
     """Raised when an action would exceed a workspace's plan entitlements
     (member cap, storage quota, MCP disabled). Same shape as AuthError/
@@ -36,12 +48,12 @@ async def get_entitlements(session: AsyncSession, workspace_id: int) -> Optional
 
 
 async def get_effective_entitlements(session: AsyncSession, workspace_id: int) -> EffectiveEntitlements:
-    """The one place "no row = unlimited" lives - every other caller
+    """The one place the no-row default lives - every other caller
     (routes, future enforcement code) should go through this, never query
     the Entitlements table directly."""
     row = await get_entitlements(session, workspace_id)
     if row is None:
-        return UNLIMITED
+        return _without_a_plan()
     return EffectiveEntitlements(
         plan_name=row.plan_name,
         max_members=row.max_members,
@@ -79,8 +91,7 @@ async def set_entitlements(
 
 async def clear_entitlements(session: AsyncSession, workspace_id: int) -> bool:
     """Deletes the row entirely - e.g. a subscription being fully canceled
-    and the workspace falling back to whatever the free/unlimited default
-    is, rather than being pinned to a stale plan_name forever."""
+    and the workspace falling back to the no-plan default, rather than being pinned to a stale plan_name forever."""
     row = await get_entitlements(session, workspace_id)
     if row is None:
         return False

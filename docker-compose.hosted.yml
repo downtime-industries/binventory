@@ -34,6 +34,9 @@ services:
       # wrong once the app is reachable at a real domain through the tunnel
       # (used for links and CORS/redirects) - override it here.
       - FRONTEND_URL=${FRONTEND_URL:?}
+      # The free plan as advertised: 1 member, 2GB. Paid plans override these.
+      - FREE_MAX_MEMBERS=${FREE_MAX_MEMBERS:-1}
+      - FREE_STORAGE_QUOTA_BYTES=${FREE_STORAGE_QUOTA_BYTES:-2000000000}
       - KEYLESS_ENABLED=${KEYLESS_ENABLED:-false}
       - ADMIN_EMAILS=${ADMIN_EMAILS:-}
       - STORAGE_BACKEND=s3

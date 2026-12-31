@@ -167,8 +167,8 @@ async def _check_member_limit(session: AsyncSession, workspace_id: int) -> None:
         return
     if await _count_members(session, workspace_id) >= effective.max_members:
         raise EntitlementLimitError(
-            f"This workspace's plan allows up to {effective.max_members} members - "
-            "remove a member or upgrade to invite more."
+            f"This workspace's plan includes {effective.max_members} "
+            f"{'member' if effective.max_members == 1 else 'members'}. Upgrade to add more people."
         )
 
 

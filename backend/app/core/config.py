@@ -1,6 +1,7 @@
 import os
 import secrets
 from pathlib import Path
+from typing import Optional
 
 from dotenv import load_dotenv
 
@@ -88,3 +89,14 @@ KEYLESS_ENABLED = os.environ.get("KEYLESS_ENABLED", "").lower() in ("1", "true",
 ADMIN_EMAILS = frozenset(
     email.strip().lower() for email in os.environ.get("ADMIN_EMAILS", "").split(",") if email.strip()
 )
+
+
+def _optional_int(name: str) -> Optional[int]:
+    value = os.environ.get(name, "").strip()
+    return int(value) if value else None
+
+
+# Limits for a workspace with no plan assigned. Unset means unlimited, which
+# is right for self-hosting; only the hosted product sets these.
+FREE_MAX_MEMBERS = _optional_int("FREE_MAX_MEMBERS")
+FREE_STORAGE_QUOTA_BYTES = _optional_int("FREE_STORAGE_QUOTA_BYTES")

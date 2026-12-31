@@ -12,10 +12,10 @@ class Entitlements(Base):
     plane (never by anything in this repo talking to Stripe directly), read
     by Binventory to decide what a workspace can do.
 
-    A workspace with no row here is unlimited - self-hosted installs and any
-    workspace nobody has billed yet never need this table populated, which
-    is what keeps self-hosting Stripe-free. `services/entitlements.py`'s
-    `get_effective_entitlements` is the one place that "no row = unlimited"
+    A workspace with no row here gets the no-plan default: unlimited, unless
+    the operator set FREE_MAX_MEMBERS / FREE_STORAGE_QUOTA_BYTES as the hosted
+    product does. Self-hosted installs never need this table populated. `services/entitlements.py`'s
+    `get_effective_entitlements` is the one place that
     default lives - nothing else should query this table directly.
 
     All fields are nullable = "no limit"/"included" - this table describes

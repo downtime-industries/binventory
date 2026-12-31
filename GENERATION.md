@@ -457,8 +457,7 @@ permissions initially" - the model doesn't block adding them later.
 Still ahead (not yet built): magic-link login, password reset, and
 enforcing entitlements (Phase 8 - e.g. blocking a new member past
 `max_members`) - none of which the open-source app depends on to function.
-The private billing control plane exists now (see "Billing" below) but
-enforcement of what it assigns doesn't yet.
+The private billing control plane is described under "Billing" below.
 
 Attachments
 ========================
@@ -663,13 +662,12 @@ repo only knows about through one narrow internal API contract.
 **`Entitlements`** (`backend/app/models/entitlement.py`) is what a
 workspace is allowed - `plan_name`, `max_members`, `mcp_enabled`,
 `storage_quota_bytes`. Every field is nullable/optional, and a workspace
-with **no row at all** is unlimited (`services/entitlements.py`'s
-`get_effective_entitlements` is the one place that default lives). That's
-what keeps self-hosting Stripe-free: the table can simply stay empty
-forever for those installs. Nothing in this repo enforces these limits yet
-(no code blocks a 4th member because `max_members=3`) - that enforcement is
-Phase 8's job; Phase 7 only establishes the data model and the API that
-assigns it.
+with **no row at all** gets the no-plan default (`services/entitlements.py`'s
+`get_effective_entitlements` is the one place that lives): unlimited, unless
+`FREE_MAX_MEMBERS` / `FREE_STORAGE_QUOTA_BYTES` are set. The hosted compose
+file sets them; self-hosted installs don't, and stay unlimited. Limits are
+checked when inviting, joining, and uploading. Being over a limit never
+removes anything; it only refuses to add more.
 
 **The internal API** (`backend/app/routes/internal.py`,
 `POST/DELETE /api/internal/workspaces/{id}/entitlements`) is the *only*
