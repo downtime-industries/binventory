@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { PlusIcon, XMarkIcon } from '@heroicons/react/24/outline';
 import { useCreateItem, useRemovePhoto, useUpdateItem, useUploadItemPhoto } from '../../hooks/useItems';
 import { useTags } from '../../hooks/useTags';
@@ -6,17 +6,26 @@ import { errorMessage } from '../../lib/errors';
 import AutocompleteInput from '../common/AutocompleteInput';
 import AuthenticatedImage from '../common/AuthenticatedImage';
 import { Button, Field, TextField } from '../ui';
+import AutofillBox from './AutofillBox';
 import PlaceFields, { PlaceNames } from './PlaceFields';
-import type { Item, ItemInput } from '../../types';
+import type { AutofillResult, Item, ItemInput } from '../../types';
 
 interface ItemFormProps {
   initialData?: Item;
   defaultPlace?: PlaceNames;
-  onSubmit: (item: Item) => void;
+  // photoFailed: the item was saved, but the photo autofill found wasn't.
+  onSubmit: (item: Item, photoFailed?: boolean) => void;
   onCancel: () => void;
 }
 
 const NO_PLACE: PlaceNames = { area: '', container: '', bin: '' };
+
+const DETAILS = ['brand', 'model', 'serial_number', 'purchase_date', 'warranty_until'] as const;
+
+const toFile = ({ content_type, data }: NonNullable<AutofillResult['photo']>) =>
+  new File([Uint8Array.from(atob(data), (c) => c.charCodeAt(0))], `product.${content_type.split('/')[1]}`, {
+    type: content_type,
+  });
 
 const ItemForm = ({ initialData, defaultPlace = NO_PLACE, onSubmit, onCancel }: ItemFormProps) => {
   const isEditing = !!initialData;
@@ -38,7 +47,20 @@ const ItemForm = ({ initialData, defaultPlace = NO_PLACE, onSubmit, onCancel }: 
     quantity: String(initialData?.quantity ?? 1),
     cost: initialData?.cost ? String(initialData.cost) : '',
     url: initialData?.url ?? '',
+    brand: initialData?.brand ?? '',
+    model: initialData?.model ?? '',
+    serial_number: initialData?.serial_number ?? '',
+    purchase_date: initialData?.purchase_date ?? '',
+    warranty_until: initialData?.warranty_until ?? '',
   });
+  const [showDetails, setShowDetails] = useState(
+    () => !!initialData && DETAILS.some((field) => !!initialData[field])
+  );
+  // What autofill last put in, so another link replaces that but never
+  // something the person typed.
+  const autofilled = useRef<Partial<Record<keyof typeof formData, string>>>({});
+  const autofilledTags = useRef<string[]>([]);
+  const [photo, setPhoto] = useState<AutofillResult['photo']>(null);
   const [tags, setTags] = useState<string[]>(initialData?.tags.map((t) => t.name) ?? []);
   const [newTag, setNewTag] = useState('');
   const [nameError, setNameError] = useState('');
@@ -49,7 +71,8 @@ const ItemForm = ({ initialData, defaultPlace = NO_PLACE, onSubmit, onCancel }: 
   const removePhotoMutation = useRemovePhoto();
   const { data: existingTags = [] } = useTags();
 
-  const isSaving = createMutation.isLoading || updateMutation.isLoading;
+  const isSaving =
+    createMutation.isLoading || updateMutation.isLoading || (!isEditing && uploadMutation.isLoading);
   const saveError = createMutation.error || updateMutation.error;
   const photoError = uploadMutation.error || removePhotoMutation.error;
 
@@ -57,6 +80,32 @@ const ItemForm = ({ initialData, defaultPlace = NO_PLACE, onSubmit, onCancel }: 
     const { name, value } = e.target;
     setFormData((prev) => ({ ...prev, [name]: value }));
     if (name === 'name') setNameError('');
+  };
+
+  const handleFill = (result: AutofillResult) => {
+    const found = {
+      name: result.name,
+      description: result.description ?? '',
+      cost: result.cost ? String(result.cost) : '',
+      url: result.url,
+      brand: result.brand ?? '',
+      model: result.model ?? '',
+    };
+    const previous = autofilled.current;
+    setFormData((prev) => {
+      const next = { ...prev };
+      for (const [key, value] of Object.entries(found) as [keyof typeof found, string][]) {
+        if (!prev[key] || prev[key] === previous[key]) next[key] = value;
+      }
+      return next;
+    });
+    autofilled.current = found;
+    const oldTags = autofilledTags.current;
+    setTags((prev) => [...new Set([...prev.filter((tag) => !oldTags.includes(tag)), ...result.tags])]);
+    autofilledTags.current = result.tags.filter((tag) => !tags.includes(tag) || oldTags.includes(tag));
+    setPhoto(result.photo);
+    setNameError('');
+    if (result.brand || result.model) setShowDetails(true);
   };
 
   const withTag = (tag: string) => {
@@ -90,6 +139,11 @@ const ItemForm = ({ initialData, defaultPlace = NO_PLACE, onSubmit, onCancel }: 
       quantity: parseInt(formData.quantity, 10) || 0,
       cost: parseFloat(formData.cost) || 0,
       url: formData.url.trim(),
+      brand: formData.brand.trim(),
+      model: formData.model.trim(),
+      serial_number: formData.serial_number.trim(),
+      purchase_date: formData.purchase_date,
+      warranty_until: formData.warranty_until,
       // Includes a tag that was typed but never confirmed with "add".
       tags: withTag(newTag),
     };
@@ -100,11 +154,18 @@ const ItemForm = ({ initialData, defaultPlace = NO_PLACE, onSubmit, onCancel }: 
     if (!isEditing || placeChanged) Object.assign(data, place);
 
     try {
-      onSubmit(
-        initialData
-          ? await updateMutation.mutateAsync({ id: initialData.id, data })
-          : await createMutation.mutateAsync(data)
-      );
+      if (initialData) {
+        onSubmit(await updateMutation.mutateAsync({ id: initialData.id, data }));
+        return;
+      }
+      const item = await createMutation.mutateAsync(data);
+      const photoFailed =
+        !!photo &&
+        (await uploadMutation.mutateAsync({ id: item.id, file: toFile(photo) }).then(
+          () => false,
+          () => true
+        ));
+      onSubmit(item, photoFailed);
     } catch {
       // Shown from the mutation's own error state, above the buttons.
     }
@@ -112,6 +173,7 @@ const ItemForm = ({ initialData, defaultPlace = NO_PLACE, onSubmit, onCancel }: 
 
   return (
     <form onSubmit={handleSubmit} noValidate>
+      {!isEditing && <AutofillBox onFill={handleFill} />}
       <div className="space-y-5 p-5">
         <TextField
           id="item-name"
@@ -184,6 +246,59 @@ const ItemForm = ({ initialData, defaultPlace = NO_PLACE, onSubmit, onCancel }: 
           onChange={handleChange}
         />
 
+        <details open={showDetails} onToggle={(e) => setShowDetails(e.currentTarget.open)}>
+          <summary className="cursor-pointer text-label text-muted hover:text-ink">
+            brand, serial number and warranty
+          </summary>
+          <div className="mt-4 grid gap-4 sm:grid-cols-2">
+            <TextField
+              id="item-brand"
+              name="brand"
+              label="brand"
+              maxLength={200}
+              autoComplete="off"
+              value={formData.brand}
+              onChange={handleChange}
+            />
+            <TextField
+              id="item-model"
+              name="model"
+              label="model"
+              maxLength={200}
+              autoComplete="off"
+              value={formData.model}
+              onChange={handleChange}
+            />
+            <TextField
+              id="item-serial"
+              name="serial_number"
+              label="serial number"
+              maxLength={200}
+              autoComplete="off"
+              value={formData.serial_number}
+              onChange={handleChange}
+            />
+            <TextField
+              id="item-purchased"
+              name="purchase_date"
+              label="bought on"
+              type="date"
+              max="9999-12-31"
+              value={formData.purchase_date}
+              onChange={handleChange}
+            />
+            <TextField
+              id="item-warranty"
+              name="warranty_until"
+              label="warranty ends"
+              type="date"
+              max="9999-12-31"
+              value={formData.warranty_until}
+              onChange={handleChange}
+            />
+          </div>
+        </details>
+
         <div>
           <div className="flex items-end gap-2">
             <div className="flex-1">
@@ -218,6 +333,27 @@ const ItemForm = ({ initialData, defaultPlace = NO_PLACE, onSubmit, onCancel }: 
             </ul>
           )}
         </div>
+
+        {photo && (
+          <div>
+            <p className="mb-1.5 text-label text-muted">photo from the page</p>
+            <div className="relative w-20">
+              <img
+                src={`data:${photo.content_type};base64,${photo.data}`}
+                alt="Product, from the linked page"
+                className="h-20 w-20 rounded-md border bg-white object-contain"
+              />
+              <button
+                type="button"
+                onClick={() => setPhoto(null)}
+                className="absolute -right-2 -top-2 flex h-7 w-7 items-center justify-center rounded border border-control bg-surface text-muted hover:border-danger hover:text-danger"
+                aria-label="Don't use this photo"
+              >
+                <XMarkIcon className="h-3.5 w-3.5" aria-hidden />
+              </button>
+            </div>
+          </div>
+        )}
 
         {initialData && (
           <div>

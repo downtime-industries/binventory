@@ -2,6 +2,7 @@ from .account import router as account_router
 from .admin import router as admin_router
 from .attachments import router as attachments_router
 from .auth import router as auth_password_router
+from .autofill import router as autofill_router
 from .claims import router as claims_router
 from .connected_apps import router as connected_apps_router
 from .internal import router as internal_router
@@ -28,6 +29,7 @@ __all__ = [
     "oauth_server_router",
     "auth_password_router",
     "attachments_router",
+    "autofill_router",
     "mcp_credentials_router",
     "internal_router",
 ]

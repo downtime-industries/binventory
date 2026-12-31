@@ -21,9 +21,9 @@ const NewItemModal = () => {
           container: params.get('container') ?? '',
           bin: params.get('bin') ?? '',
         }}
-        onSubmit={(item) => {
+        onSubmit={(item, photoFailed) => {
           close();
-          showToast(`Added ${item.name}`);
+          showToast(photoFailed ? `Added ${item.name}, but its photo couldn't be saved` : `Added ${item.name}`);
         }}
         onCancel={close}
       />

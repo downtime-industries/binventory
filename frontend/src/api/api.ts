@@ -6,6 +6,8 @@ import type {
   AdminWorkspace,
   Attachment,
   AutocompleteResult,
+  AutofillResult,
+  AutofillStatus,
   ClaimPreview,
   ConnectedApp,
   ConnectRequest,
@@ -233,6 +235,19 @@ export const itemsAPI = {
 
   checkInItem: async (id: number, data: ItemCheckIn = {}): Promise<Item> => {
     const response = await api.post(`/items/${id}/check-in`, data);
+    return response.data;
+  },
+};
+
+// Autofill API - reads a product link and suggests an item, without saving it
+export const autofillAPI = {
+  getStatus: async (): Promise<AutofillStatus> => {
+    const response = await api.get('/autofill');
+    return response.data;
+  },
+
+  fromLink: async (url: string): Promise<AutofillResult> => {
+    const response = await api.post('/autofill', { url });
     return response.data;
   },
 };

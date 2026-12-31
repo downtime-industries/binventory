@@ -218,7 +218,7 @@ def _head_pairs(name: list[str], head: str) -> set[str]:
 class Record:
     id: int
     name: str
-    description: Optional[str]
+    description: Optional[str]  # with the brand, model and serial number first
     place: Optional[Place]
     tags: list[str] = field(default_factory=list)
 
@@ -244,14 +244,15 @@ async def _load(session: AsyncSession, workspace_id: int) -> tuple[list[Record],
     by_id = {p.id: p for p in places.all}
     rows = await session.execute(
         select(
-            Item.id, Item.name, Item.description, Item.location_id, Item.checked_out_from_location_id
+            Item.id, Item.name, Item.description, Item.brand, Item.model, Item.serial_number,
+            Item.location_id, Item.checked_out_from_location_id,
         ).where(Item.workspace_id == workspace_id)
     )
     records = {
         row.id: Record(
             row.id,
             row.name,
-            row.description,
+            " ".join(filter(None, (row.brand, row.model, row.serial_number, row.description))) or None,
             by_id.get(row.location_id or row.checked_out_from_location_id),
         )
         for row in rows

@@ -114,6 +114,25 @@ Binventory is a web-based inventory management system designed for home use. It 
 - **Photos**: Attach photos to items or locations (local or S3-compatible storage)
 - **Dark Mode**: Toggle between light and dark themes
 
+## Autofill from a link
+
+People can paste a link to a product when adding an item, and check what was
+filled in before saving. It's off until you set these in `.env`:
+
+```
+# Fetches the page. https://www.firecrawl.dev, 1 credit a link
+FIRECRAWL_API_KEY=
+# Optional: a model to tidy the result, from any OpenAI-compatible API,
+# including Ollama, vLLM and Open WebUI. The URL is the part before
+# /chat/completions, e.g. http://localhost:11434/v1
+AUTOFILL_AI_URL=
+AUTOFILL_AI_KEY=
+AUTOFILL_AI_MODEL=
+```
+
+Without a model, only what the shop labels for search engines is filled in.
+The link goes to Firecrawl, and the page's text goes to the model you chose.
+
 ## Admin page
 
 `/admin` shows who has signed up and how much each workspace stores, as counts
@@ -201,6 +220,11 @@ than one; omit it if you only have one):
 - `PUT /api/items/{item_id}`: Update an item
 - `DELETE /api/items/{item_id}`: Delete an item
 - `GET /api/search/autocomplete`: Autocomplete search results
+
+### Autofill
+
+- `GET /api/autofill`: whether it's on, and how many links were used this month
+- `POST /api/autofill`: `{"url": "..."}` returns a suggested item. Nothing is saved.
 
 ### Tags
 - `GET /api/tags`: List all tags (with item counts)

@@ -4,7 +4,7 @@ import { PencilIcon } from '@heroicons/react/24/outline';
 import { useItem, useDeleteItem, useCheckOutItem } from '../../hooks/useItems';
 import { useToast } from '../../context/ToastContext';
 import { errorMessage } from '../../lib/errors';
-import { formatDateTime, formatMoney, formatNumber } from '../../lib/format';
+import { formatDateTime, formatDay, formatMoney, formatNumber } from '../../lib/format';
 import { useOverlayLinks } from '../../lib/links';
 import AuthenticatedImage from '../common/AuthenticatedImage';
 import { OutPictogram } from '../common/Pictograms';
@@ -116,6 +116,11 @@ const ItemDetailModal = () => {
 
             <dl className="grid gap-5 sm:grid-cols-2">
               {!item.cost && <Fact label="cost each">not set</Fact>}
+              {item.brand && <Fact label="brand">{item.brand}</Fact>}
+              {item.model && <Fact label="model">{item.model}</Fact>}
+              {item.serial_number && <Fact label="serial number">{item.serial_number}</Fact>}
+              {item.purchase_date && <Fact label="bought on">{formatDay(item.purchase_date)}</Fact>}
+              {item.warranty_until && <Fact label="warranty ends">{formatDay(item.warranty_until)}</Fact>}
               <Fact label="added">{formatDateTime(item.created_at)}</Fact>
               <Fact label="last changed">{formatDateTime(item.updated_at)}</Fact>
             </dl>

@@ -177,14 +177,14 @@ async def _resolve(host: str) -> list[str]:
     return [info[4][0] for info in infos]
 
 
-async def _fetch(url: str) -> bytes:
+async def fetch_public(url: str, accept: str, max_bytes: int) -> bytes:
     """Anyone can make us fetch an address, so it must never reach our own
     network: every address the name has must be public, and we connect to the
     one we checked instead of looking the name up again."""
     parts = _split(url)
     addresses = await _resolve(parts.hostname)
     if not addresses or not all(is_public_address(a) for a in addresses):
-        raise ClientError("the app's address isn't public")
+        raise ClientError("the address isn't public")
     address = next((a for a in addresses if ":" not in a), f"[{addresses[0]}]")
     target = f"https://{address}{parts.path}" + (f"?{parts.query}" if parts.query else "")
 
@@ -194,7 +194,7 @@ async def _fetch(url: str) -> bytes:
             target,
             headers={
                 "Host": parts.hostname,
-                "Accept": "application/json",
+                "Accept": accept,
                 "Accept-Encoding": "identity",
                 "User-Agent": "Binventory",
             },
@@ -202,13 +202,17 @@ async def _fetch(url: str) -> bytes:
             extensions={"sni_hostname": parts.hostname},
         ) as response:
             if response.status_code != 200 or response.headers.get("content-encoding", "identity") != "identity":
-                raise ClientError("the app's description couldn't be read")
+                raise ClientError("the address couldn't be read")
             body = b""
             async for chunk in response.aiter_raw():
                 body += chunk
-                if len(body) > MAX_DOCUMENT_BYTES:
-                    raise ClientError("the app's description is too long")
+                if len(body) > max_bytes:
+                    raise ClientError("the reply is too long")
             return body
+
+
+async def _fetch(url: str) -> bytes:
+    return await fetch_public(url, "application/json", MAX_DOCUMENT_BYTES)
 
 
 def _is_document_url(client_id: str) -> bool:

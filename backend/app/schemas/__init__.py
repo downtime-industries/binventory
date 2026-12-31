@@ -2,6 +2,7 @@ from .account import AccountDeletion, AccountDeletionPreview, DeletedWorkspace
 from .admin import AdminOverview, AdminUserList, AdminWorkspaceList, MeOut
 from .attachment import AttachmentOut
 from .auth import BillingTokenOut, LoginRequest, RegisterRequest, Token
+from .autofill import AutofillPhoto, AutofillRequest, AutofillResult, AutofillStatus
 from .claim import ClaimOut, ClaimPreview, ClaimRequest
 from .connected_app import ConnectApproval, ConnectedAppOut, ConnectReply, ConnectRequestOut
 from .detail import LocationDetail, TagDetail
@@ -57,6 +58,10 @@ __all__ = [
     "ConnectRequestOut",
     "ConnectedAppOut",
     "AttachmentOut",
+    "AutofillPhoto",
+    "AutofillRequest",
+    "AutofillResult",
+    "AutofillStatus",
     "Token",
     "RegisterRequest",
     "LoginRequest",

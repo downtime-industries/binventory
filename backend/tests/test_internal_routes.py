@@ -47,7 +47,8 @@ async def test_set_entitlements_with_valid_token_succeeds(client, workspace_id):
     resp = await client.put(
         f"/api/internal/workspaces/{workspace_id}/entitlements",
         headers=_internal_headers(),
-        json={"plan_name": "pro", "max_members": 5, "mcp_enabled": True, "storage_quota_bytes": 5_000_000_000},
+        json={"plan_name": "pro", "max_members": 5, "mcp_enabled": True, "storage_quota_bytes": 5_000_000_000,
+              "autofill_monthly_limit": 100},
     )
     assert resp.status_code == 200, resp.text
     assert resp.json() == {
@@ -55,6 +56,7 @@ async def test_set_entitlements_with_valid_token_succeeds(client, workspace_id):
         "max_members": 5,
         "mcp_enabled": True,
         "storage_quota_bytes": 5_000_000_000,
+        "autofill_monthly_limit": 100,
     }
 
 

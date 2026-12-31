@@ -1,5 +1,6 @@
 from .agent import AgentEvent, WorkspaceClaim
 from .attachment import Attachment
+from .autofill import AutofillUsage
 from .base import Base
 from .connected_app import ConnectedApp, ConnectedAppToken
 from .entitlement import Entitlements
@@ -12,6 +13,7 @@ from .workspace import Invitation, Membership, MembershipRole, User, Workspace
 
 __all__ = [
     "AgentEvent",
+    "AutofillUsage",
     "Base",
     "ConnectedApp",
     "ConnectedAppToken",

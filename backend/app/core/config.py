@@ -121,3 +121,14 @@ def _optional_int(name: str) -> Optional[int]:
 # is right for self-hosting; only the hosted product sets these.
 FREE_MAX_MEMBERS = _optional_int("FREE_MAX_MEMBERS")
 FREE_STORAGE_QUOTA_BYTES = _optional_int("FREE_STORAGE_QUOTA_BYTES")
+FREE_AUTOFILL_MONTHLY_LIMIT = _optional_int("FREE_AUTOFILL_MONTHLY_LIMIT")
+
+# Fills in an item from a product link (services/autofill.py). Firecrawl
+# fetches the page; without its key the feature is off and hidden.
+FIRECRAWL_API_KEY = os.environ.get("FIRECRAWL_API_KEY", "")
+FIRECRAWL_API_URL = (os.environ.get("FIRECRAWL_API_URL") or "https://api.firecrawl.dev").rstrip("/")
+# Any OpenAI-compatible chat API, up to but not including /chat/completions.
+# Optional: without it, only details the page labels for machines are used.
+AUTOFILL_AI_URL = os.environ.get("AUTOFILL_AI_URL", "").rstrip("/")
+AUTOFILL_AI_KEY = os.environ.get("AUTOFILL_AI_KEY", "")
+AUTOFILL_AI_MODEL = os.environ.get("AUTOFILL_AI_MODEL", "")

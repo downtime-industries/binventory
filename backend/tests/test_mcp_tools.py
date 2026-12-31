@@ -483,3 +483,22 @@ async def test_bulk_import_size_limits(session, workspace_id, as_workspace):
 
 async def test_stdio_has_full_access_to_the_sole_workspace(workspace_id):
     assert (await call("add_item", name="Mug"))["added"]["name"] == "Mug"
+
+
+async def test_brand_serial_number_and_dates(as_workspace):
+    details = {
+        "brand": "Sony", "model": "WH-1000XM5", "serial_number": "S01-77", "purchase_date": "2026-05-31",
+        "warranty_until": "2028-05-31",
+    }  # fmt: skip
+    item = await _drill(**details)
+    full = (await call("get_item", item_id=item["id"]))
+    full = full.get("item", full)
+    assert {k: full[k] for k in details} == details
+    assert (await call("find_item", query="wh-1000xm5"))["matches"][0]["id"] == item["id"]
+
+    updated = (await call("update_item", item_id=item["id"], brand="", warranty_until=""))["updated"]
+    assert (updated["brand"], updated["warranty_until"], updated["model"]) == (None, None, "WH-1000XM5")
+    assert "2026-05-31" in await refused("update_item", item_id=item["id"], purchase_date="May 2026")
+
+    await call("bulk_import", items=[{"name": "Radio", "purchase_date": "2020-02-29", "brand": ""}])
+    assert "Row 1: purchase_date" in await refused("bulk_import", items=[{"name": "x", "purchase_date": "2021-02-29"}])

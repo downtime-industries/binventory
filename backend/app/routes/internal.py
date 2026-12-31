@@ -34,12 +34,14 @@ async def set_workspace_entitlements(
         max_members=data.max_members,
         mcp_enabled=data.mcp_enabled,
         storage_quota_bytes=data.storage_quota_bytes,
+        autofill_monthly_limit=data.autofill_monthly_limit,
     )
     return EntitlementsOut(
         plan_name=row.plan_name,
         max_members=row.max_members,
         mcp_enabled=row.mcp_enabled,
         storage_quota_bytes=row.storage_quota_bytes,
+        autofill_monthly_limit=row.autofill_monthly_limit,
     )
 
 
